@@ -7,6 +7,7 @@ import { LiaisonBluetooth, LiaisonSimulee } from "./liaison.js";
 import { Tete } from "./tete.js";
 import { Atelier, formaterDuree } from "./atelier.js";
 import { Voix } from "./voix.js";
+import { Eveil } from "./eveil.js";
 import { Outils, prisesConnues } from "./outils.js";
 import { Gemini } from "./gemini.js";
 
@@ -29,6 +30,16 @@ $("boutonDemarrer").addEventListener("click", async () => {
     atelier = new Atelier(liaison);
     tete = new Tete(liaison, yeux);
     voix = new Voix();
+    const eveil = new Eveil();
+    if (eveil.disponible) {
+      voix.eveil = eveil;
+      eveil.onNom = () => voix.ecouterMaintenant();
+      eveil.onEtat = (etat, detail) => {
+        if (etat === "guette") micro("guette");
+        else if (etat === "chargement") micro("demarrage", detail);
+        else if (etat === "erreur") micro("erreur", "Écoute silencieuse indisponible (" + detail + "), retour à l'écoute Google");
+      };
+    }
     outils = new Outils({ atelier, tete, yeux, liaison });
     gemini = new Gemini(outils, atelier);
     brancher();
@@ -230,8 +241,8 @@ document.addEventListener("visibilitychange", () => { if (document.hidden) $("bo
 // Témoin du micro, à côté du statut : écoute (vert), parle (doré), pause (gris), erreur (rouge)
 let minuterieMicro, affichageMicroJusqua = 0;
 function micro(etat, texte) {
-  const libelles = { ecoute: reglages.modeEcoute === "toucher" ? "Je t'écoute" : "J'écoute (dis « Oscar »)", parle: "Je parle", demarrage: "Micro en démarrage…", pause: "Micro en pause", erreur: "Micro coupé" };
-  $("pastilleMicro").className = "pastille " + (etat === "erreur" ? "" : etat);
+  const libelles = { ecoute: reglages.modeEcoute === "toucher" ? "Je t'écoute" : "J'écoute (dis « Oscar »)", parle: "Je parle", demarrage: "Micro en démarrage…", guette: "Dis « Oscar », puis attends le bip", pause: "Micro en pause", erreur: "Micro coupé" };
+  $("pastilleMicro").className = "pastille " + (etat === "erreur" ? "" : etat === "guette" ? "ok" : etat);
   $("texteMicro").textContent = texte || libelles[etat] || "";
   affichageMicroJusqua = texte ? Date.now() + 4000 : 0;
 }

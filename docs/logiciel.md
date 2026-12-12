@@ -12,7 +12,8 @@ OSCAR est un robot compagnon d’atelier. Son visage est un Samsung Galaxy S23 U
 oscar/
 ├── telephone/          application du S23 Ultra (HTML, CSS, JavaScript, sans compilation)
 │   ├── index.html
-│   └── js/             yeux, suivi, tête, liaison, voix, gemini, outils, atelier, réglages
+│   ├── js/             yeux, suivi, tête, liaison, voix, éveil, gemini, outils, atelier, réglages
+│   └── vosk/           écoute silencieuse du nom (bibliothèque et modèle français, licences)
 ├── firmware/ecran-es3c40p/oscar_esp32/  programme de la carte ES3C40P (Arduino)
 │   ├── config.h        tous les réglages du montage : broches, identifiants, centres, butées
 │   ├── oscar.cpp       programme principal
@@ -29,6 +30,8 @@ oscar/
 Ses **yeux** clignent, respirent, bougent par petites saccades et changent d’expression : neutre, content, curieux, concentré, surpris, triste, endormi, à l’écoute. Ils restent au‑dessus du masque « lunettes », dont la position se règle.
 
 Le **suivi du visage** repère la personne la plus proche. Les yeux la regardent aussitôt, la tête la suit plus calmement. Sans personne pendant quatre secondes, OSCAR jette des coups d’œil dans l’atelier ; au bout d’une minute, il baisse la tête et s’endort. Il se réveille dès qu’un visage réapparaît.
+
+L’**écoute de son nom est silencieuse** : le téléphone guette le mot « Oscar » lui-même, hors ligne, grâce à Vosk (modèle français libre de 46 Mo, téléchargé une seule fois au premier réveil). Android ne bipe donc plus en permanence : un seul bip, quand OSCAR commence à t’écouter. On dit « Oscar », on attend le bip et l’ouverture des yeux, puis on parle. Les autres modes restent proposés dans le réglage « Écoute ».
 
 La **conversation vocale** démarre par son nom : « Oscar, mets un minuteur de dix minutes pour la colle. » Sans clé, OSCAR fonctionne **gratuitement et sans abonnement** : la reconnaissance et la voix sont celles du téléphone, et il comprend les demandes courantes de l’atelier : lancer, annuler ou consulter un minuteur, prendre, relire ou effacer une note, allumer, éteindre ou interroger une prise (ou « éteins tout »), donner l’heure et la date, faire oui ou non de la tête, regarder dans une direction, saluer. « Oscar, aide » rappelle ce qu’il sait faire. Pour une conversation libre, « Oscar, ouvre Gemini » passe la main à l’application Gemini du téléphone, gratuite avec un compte Google. OSCAR agit quand la phrase ne bouge plus pendant deux secondes, quatre si elle semble inachevée (« mets un minuteur de… ») ; ce délai se règle (« Silence avant d’agir »). Dans le réglage « Écoute », le mode « appui sur les yeux » supprime les bips d’Android ; si Chrome bloque l’ouverture, un grand bouton « Ouvrir Gemini » apparaît vingt secondes. En bas à gauche de l’écran, un témoin indique l’état du micro : vert quand OSCAR écoute (avec la dernière phrase entendue), doré quand il parle, orange quand Chrome n’a pas encore lancé l’écoute, rouge avec la raison en cas de problème.
 

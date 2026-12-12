@@ -15,7 +15,9 @@ export class Voix {
     this.onParle = () => {};         // (true | false)
     this.onEntendu = () => {};       // (texte provisoire) pour l'affichage de contrôle
     this.onIgnore = () => {};        // (texte) phrase entendue mais pas adressée à OSCAR
-    this.presence = () => true;      // quelqu'un est-il devant OSCAR ? (sinon on n'écoute pas : moins de bips)
+    this.presence = () => true;
+    this.eveil = null;               // écoute silencieuse du nom (eveil.js), si disponible
+    this.eveilEchec = false;      // quelqu'un est-il devant OSCAR ? (sinon on n'écoute pas : moins de bips)
     this.parle = false;
     this.attenteJusqua = 0;          // fenêtre d'écoute après le mot d'éveil
     this.actif = false;
@@ -36,6 +38,7 @@ export class Voix {
   // Pendant une conversation Gemini, le micro lui appartient : on arrête la reconnaissance
   suspendre() {
     this.suspendu = true;
+    this.eveil?.arreter();
     try { this.rec?.abort(); } catch { /* déjà arrêtée */ }
   }
   reprendre() { this.suspendu = false; this.lancerEcoute(); }
@@ -51,7 +54,7 @@ export class Voix {
         try { this.rec.abort(); } catch { /* déjà arrêtée */ }
         this.rec = null;
       }
-      if (!this.rec) this.lancerEcoute();
+      if (!this.rec && !this.eveil?.actif) this.lancerEcoute();
     }, 3000);
   }
 
@@ -59,12 +62,26 @@ export class Voix {
   utile() {
     if (Date.now() < this.attenteJusqua) return true;                 // on attend une réponse
     if (reglages.modeEcoute === "toucher") return false;              // seulement après un appui sur les yeux
+    if (this.silencieux()) return false;                              // le nom est guetté par Vosk
     return this.presence();                                           // quelqu'un est devant OSCAR
+  }
+
+  silencieux() { return reglages.modeEcoute === "silencieux" && !!this.eveil && !this.eveilEchec; }
+
+  // Guette « Oscar » sans bruit ; en cas d'échec, on revient à l'écoute de Chrome
+  guetter() {
+    if (!this.actif || this.parle || this.suspendu || this.rec || this.eveil.actif) return;
+    this.eveil.demarrer().catch((e) => {
+      console.warn(e);
+      this.eveilEchec = true;
+      this.lancerEcoute();
+    });
   }
 
   lancerEcoute() {
     if (!this.actif || this.parle || this.suspendu || this.rec) return;
-    if (!this.utile()) { this.onEtat("veille"); return; }
+    if (!this.utile()) { if (this.silencieux()) this.guetter(); else this.onEtat("veille"); return; }
+    this.eveil?.arreter();           // le micro doit être libre pour Chrome
     const rec = new Reconnaissance();
     rec.lang = "fr-FR";
     rec.continuous = true;
@@ -183,6 +200,7 @@ export class Voix {
       this.parle = true;
       this.onParle(true);
       this.onEtat("parle");
+      this.eveil?.arreter();          // il ne doit pas se réveiller en s'entendant dire son nom
       try { this.rec?.abort(); } catch { /* déjà arrêté */ }
       const terminer = () => {
         if (!this.parle) return;

@@ -184,7 +184,8 @@ export class Outils {
     if (geste) { this.tete.faireGeste(geste[1]); return geste[2] || "Voilà."; }
 
     // Conversation libre : on passe la main à l'application Gemini du téléphone (gratuite)
-    if (/(ouvre|lance|demarre|appelle|passe.moi|je veux parler a) (l'appli |l'application )?(gemini|gemma|jemini)/.test(t)) {
+    if (/(gemini|gemeni|geminy|jemini|gimini|jimini|gemma|j'ai mini|j ai mini|germini|gemi ni|gemmi)/.test(t) ||
+        /\b(ouvre|ouvrir|lance|lancer|demarre|appelle|passe.moi)\b.*\b(j|g)e?m+[iy]/.test(t)) {
       this.ouvrirGemini?.();
       return "J'ouvre Gemini.";
     }
