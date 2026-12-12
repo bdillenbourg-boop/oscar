@@ -27,6 +27,8 @@ class Oscar : Application() {
         lateinit var reglages: DepotReglages; private set
 
         val yeux = Yeux()
+        /** Réactions aux bruits et à la lumière de l'atelier. */
+        val sens = fr.maisonsigne.oscar.sens.Sens(yeux)
         /** Liaison en service (Bluetooth ou simulée), fournie par le service. */
         var liaison: Liaison? = null
         val etatLiaison = MutableStateFlow(EtatLiaison.ARRETEE)

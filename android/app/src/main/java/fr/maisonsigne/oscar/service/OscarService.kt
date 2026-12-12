@@ -45,6 +45,7 @@ import fr.maisonsigne.oscar.liaison.LiaisonBle
 import fr.maisonsigne.oscar.liaison.LiaisonSimulee
 import fr.maisonsigne.oscar.liaison.Protocole
 import fr.maisonsigne.oscar.reglages.Reglages
+import fr.maisonsigne.oscar.sens.Micro
 import fr.maisonsigne.oscar.tete.Mode
 import fr.maisonsigne.oscar.ui.MainActivity
 import fr.maisonsigne.oscar.ui.VueYeux
@@ -68,6 +69,7 @@ class OscarService : LifecycleService(), SavedStateRegistryOwner {
 
     private var suivi: Suivi? = null
     private var audio: ActiviteAudio? = null
+    private var micro: Micro? = null
     private var fenetre: ComposeView? = null
     private var hauteurFenetre = 0
 
@@ -121,8 +123,22 @@ class OscarService : LifecycleService(), SavedStateRegistryOwner {
                     suivi = Suivi(this@OscarService, this@OscarService).apply {
                         onVisage = { v -> Oscar.visage.value = v; Oscar.tete.visage(v, Oscar.maintenant()) }
                         onCadence = { Oscar.imagesParSeconde.value = it }
+                        onLumiere = { l, t -> Oscar.sens.lumiere(l, t) }
                         demarrer(loin)
                     }
+                }
+            }
+        }
+
+        // Réactions aux bruits et à la lumière, selon les réglages
+        lifecycleScope.launch {
+            Oscar.reglages.reglages.map { it.reagirSons to it.reagirLumiere }.distinctUntilChanged().collect { (sons, lumiere) ->
+                Oscar.sens.reagirSons = sons
+                Oscar.sens.reagirLumiere = lumiere
+                micro?.arreter(); micro = null
+                if (sons && autorise(Manifest.permission.RECORD_AUDIO)) {
+                    passerAuPremierPlan()   // le service doit être déclaré « micro » pour écouter en arrière-plan
+                    micro = Micro { rms, t -> Oscar.sens.son(rms, t) }.apply { demarrer() }
                 }
             }
         }
@@ -183,12 +199,19 @@ class OscarService : LifecycleService(), SavedStateRegistryOwner {
             .build()
         var types = ServiceInfo.FOREGROUND_SERVICE_TYPE_CONNECTED_DEVICE
         if (Oscar.reglages.actuels.cameraActive && autorise(Manifest.permission.CAMERA)) types = types or ServiceInfo.FOREGROUND_SERVICE_TYPE_CAMERA
+        val avecMicro = Oscar.reglages.actuels.reagirSons && autorise(Manifest.permission.RECORD_AUDIO)
+        if (avecMicro) types = types or ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE
         try {
             ServiceCompat.startForeground(this, 1, notif, types)
         } catch (e: Exception) {
-            // Démarré sans être au premier plan (caméra refusée par Android) : on garde au moins le cou
-            Log.w(TAG, "Premier plan avec caméra refusé", e)
-            ServiceCompat.startForeground(this, 1, notif, ServiceInfo.FOREGROUND_SERVICE_TYPE_CONNECTED_DEVICE)
+            // Démarré sans être au premier plan (au démarrage du téléphone, par exemple) : Android refuse
+            // la caméra et le micro. On essaie sans le micro, puis on garde au moins le cou.
+            Log.w(TAG, "Premier plan refusé avec les types $types", e)
+            try {
+                ServiceCompat.startForeground(this, 1, notif, types and ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE.inv())
+            } catch (e2: Exception) {
+                ServiceCompat.startForeground(this, 1, notif, ServiceInfo.FOREGROUND_SERVICE_TYPE_CONNECTED_DEVICE)
+            }
         }
     }
 
@@ -287,6 +310,7 @@ class OscarService : LifecycleService(), SavedStateRegistryOwner {
         retirerFenetre()
         suivi?.arreter()
         audio?.arreter()
+        micro?.arreter()
         Oscar.liaison?.arreter()
         Oscar.liaison = null
         super.onDestroy()

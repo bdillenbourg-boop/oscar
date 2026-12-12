@@ -13,8 +13,20 @@ android {
         applicationId = "fr.maisonsigne.oscar"
         minSdk = 29
         targetSdk = 37
-        versionCode = 1
-        versionName = "1.0"
+        versionCode = 2
+        versionName = "1.1"
+    }
+
+    // Clé de débogage commune, conservée dans le dépôt : l'APK compilé par GitHub ou sur un ordinateur
+    // porte toujours la même signature, et chaque nouvelle version s'installe par-dessus la précédente.
+    // Ce n'est pas un secret (clé de débogage, mot de passe « android »), elle ne sert pas à publier.
+    signingConfigs {
+        getByName("debug") {
+            storeFile = file("oscar-debug.keystore")
+            storePassword = "android"
+            keyAlias = "androiddebugkey"
+            keyPassword = "android"
+        }
     }
 
     buildFeatures { compose = true }

@@ -84,6 +84,8 @@ fun EcranReglages(onFermer: () -> Unit) {
             Curseur("Bord bas du masque", r.masqueBas, r.masqueHaut..100f, "${r.masqueBas.toInt()}${NB}%") { v -> m { it.copy(masqueBas = v) } }
             Interrupteur("Montrer la bande du masque (calage)", r.afficherMasque) { v -> m { it.copy(afficherMasque = v) } }
             Interrupteur("Inverser le regard", r.inverserRegard) { v -> m { it.copy(inverserRegard = v) } }
+            Interrupteur("Réagir aux bruits de l’atelier (micro)", r.reagirSons) { v -> m { it.copy(reagirSons = v) } }
+            Interrupteur("Réagir à la lumière (caméra)", r.reagirLumiere) { v -> m { it.copy(reagirLumiere = v) } }
 
             Section("Suivi du visage")
             Interrupteur("Caméra active", r.cameraActive) { v -> m { it.copy(cameraActive = v) } }

@@ -32,6 +32,9 @@ class Suivi(private val contexte: Context, private val proprietaire: LifecycleOw
     private val TAG = "OSCAR-Suivi"
     var onVisage: (Visage) -> Unit = {}
     var onCadence: (Float) -> Unit = {}
+    /** Luminosité moyenne de l'image (0 noir → 1 blanc), environ deux fois par seconde. */
+    var onLumiere: (Double, Long) -> Unit = { _, _ -> }
+    private var derniereLumiere = 0L
 
     private var fournisseur: ProcessCameraProvider? = null
     private var detecteur: FaceDetector? = null          // visages proches : rapide, à chaque image
@@ -88,6 +91,7 @@ class Suivi(private val contexte: Context, private val proprietaire: LifecycleOw
         val d = detecteur
         val image = proxy.image
         val maintenant = SystemClock.uptimeMillis()
+        if (maintenant - derniereLumiere >= 500) { derniereLumiere = maintenant; mesurerLumiere(proxy, maintenant) }
         // Environ 12 analyses par seconde : suffisant pour suivre, économe pour un téléphone branché en permanence
         if (d == null || image == null || enCours || maintenant - dernierTraitement < 80) { proxy.close(); return }
         dernierTraitement = maintenant
@@ -115,6 +119,30 @@ class Suivi(private val contexte: Context, private val proprietaire: LifecycleOw
             .addOnSuccessListener(executeur) { (visages, lointain) -> terminer(visages, lointain) }
             .addOnFailureListener { Log.w(TAG, "Analyse échouée", it) }
             .addOnCompleteListener(executeur) { enCours = false; proxy.close() }
+    }
+
+    /** Moyenne du plan de luminance (Y), sur un point sur seize dans chaque sens : rapide et suffisant. */
+    private fun mesurerLumiere(proxy: ImageProxy, t: Long) {
+        try {
+            val plan = proxy.planes[0]
+            val b = plan.buffer
+            val pas = plan.pixelStride
+            var somme = 0L
+            var n = 0
+            var y = 0
+            while (y < proxy.height) {
+                var x = 0
+                while (x < proxy.width) {
+                    val i = y * plan.rowStride + x * pas
+                    if (i < b.limit()) { somme += b.get(i).toInt() and 0xFF; n++ }
+                    x += 16
+                }
+                y += 16
+            }
+            if (n > 0) onLumiere(somme / (n * 255.0), t)
+        } catch (e: Exception) {
+            Log.w(TAG, "Mesure de luminosité impossible", e)
+        }
     }
 
     @Volatile var dureeMoyenne = 0.0; private set

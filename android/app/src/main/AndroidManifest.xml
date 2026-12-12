@@ -6,6 +6,8 @@
     <uses-feature android:name="android.hardware.bluetooth_le" android:required="false" />
 
     <uses-permission android:name="android.permission.CAMERA" />
+    <!-- Niveau sonore de l'atelier, pour les réactions des yeux : rien n'est enregistré -->
+    <uses-permission android:name="android.permission.RECORD_AUDIO" />
     <!-- Bluetooth : Android 12 et suivants -->
     <uses-permission android:name="android.permission.BLUETOOTH_SCAN" android:usesPermissionFlags="neverForLocation" tools:targetApi="s" />
     <uses-permission android:name="android.permission.BLUETOOTH_CONNECT" />
@@ -16,6 +18,7 @@
 
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_CAMERA" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MICROPHONE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_CONNECTED_DEVICE" />
     <uses-permission android:name="android.permission.CHANGE_NETWORK_STATE" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
@@ -54,7 +57,7 @@
         <service
             android:name=".service.OscarService"
             android:exported="false"
-            android:foregroundServiceType="camera|connectedDevice" />
+            android:foregroundServiceType="camera|connectedDevice|microphone" />
 
         <receiver android:name=".service.Demarrage" android:exported="true">
             <intent-filter>

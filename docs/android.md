@@ -84,3 +84,23 @@ La voix est entièrement confiée à Gemini. L'application Android n'a donc ni �
 - **Réactions à Gemini** : Android ne dit pas quelle application enregistre ou joue un son. Les yeux réagissent donc à toute application qui utilise le micro ou le haut-parleur.
 - **Fenêtre au-dessus de Gemini** : la barre d'état d'Android peut apparaître par-dessus le haut des yeux quand Gemini l'affiche.
 - **Démarrage du téléphone** : si l'écran de verrouillage est protégé par un code, OSCAR s'ouvre derrière lui ; il faut déverrouiller une première fois.
+
+## Yeux « lampe à acétylène » et réactions à l'atelier (version 1.1)
+
+Les yeux sont deux lampes de mineur en laiton, avec une flamme derrière une grille de protection. La flamme suit l'humeur : vive quand OSCAR est content ou curieux, très haute quand il est surpris, bleue comme une flamme de chalumeau quand il se concentre, réduite à une veilleuse quand il dort.
+
+OSCAR réagit aussi à ce qui se passe dans l'atelier :
+
+- **bruit soudain** (planche qui tombe, coup de marteau) : il sursaute, la flamme s'emballe, puis il revient à son humeur ; endormi, il sursaute et se rendort ;
+- **bruit continu** (scie, aspirateur, compresseur) : la flamme s'agite ;
+- **lumière allumée d'un coup** : il cligne deux fois et plisse les yeux quelques secondes ;
+- **lumière éteinte d'un coup** : il sursaute ;
+- **pénombre** : la lampe éclaire davantage.
+
+Le micro ne sert qu'à mesurer un niveau sonore moyen, dix fois par seconde : rien n'est enregistré, reconnu ni transmis. Il est ignoré pendant que Gemini écoute ou répond, et Android donne de toute façon la priorité du micro à Gemini. La luminosité est la moyenne de l'image de la caméra déjà utilisée pour le suivi. Les deux réactions se coupent dans les réglages (section Affichage). Les seuils se règlent dans `sens/Sens.kt`.
+
+Android affiche en permanence le témoin vert du micro tant que la réaction aux bruits est active. Au démarrage automatique du téléphone, Android peut refuser le micro au service : il revient dès qu'on ouvre OSCAR une fois.
+
+## Signature de l'APK
+
+Depuis la version 1.1, l'APK est signé avec la clé `android/app/oscar-debug.keystore` conservée dans le dépôt : qu'il soit compilé par GitHub ou sur un ordinateur, il s'installe par-dessus la version précédente. Une seule fois, en passant de la version 1.0 à la 1.1, il faut désinstaller l'ancienne version (signée avec une autre clé) ; les réglages sont alors à refaire.

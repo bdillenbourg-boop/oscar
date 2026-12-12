@@ -21,6 +21,8 @@ class DepotReglages(contexte: Context) {
             inverserRotation = prefs.getBoolean("inverserRotation", d.inverserRotation),
             inverserInclinaison = prefs.getBoolean("inverserInclinaison", d.inverserInclinaison),
             inverserRegard = prefs.getBoolean("inverserRegard", d.inverserRegard),
+            reagirSons = prefs.getBoolean("reagirSons", d.reagirSons),
+            reagirLumiere = prefs.getBoolean("reagirLumiere", d.reagirLumiere),
             gainSuivi = prefs.getFloat("gainSuivi", d.gainSuivi),
             gainInclinaison = prefs.getFloat("gainInclinaison", d.gainInclinaison),
             mouvementsVie = prefs.getFloat("mouvementsVie", d.mouvementsVie),
@@ -44,6 +46,8 @@ class DepotReglages(contexte: Context) {
             .putBoolean("inverserRotation", r.inverserRotation)
             .putBoolean("inverserInclinaison", r.inverserInclinaison)
             .putBoolean("inverserRegard", r.inverserRegard)
+            .putBoolean("reagirSons", r.reagirSons)
+            .putBoolean("reagirLumiere", r.reagirLumiere)
             .putFloat("gainSuivi", r.gainSuivi)
             .putFloat("gainInclinaison", r.gainInclinaison)
             .putFloat("mouvementsVie", r.mouvementsVie)

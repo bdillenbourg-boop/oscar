@@ -9,6 +9,8 @@ data class Reglages(
     val inverserRotation: Boolean = false,
     val inverserInclinaison: Boolean = false,
     val inverserRegard: Boolean = false,
+    val reagirSons: Boolean = true,        // sursaut aux bruits soudains, flamme agitée dans le bruit (micro)
+    val reagirLumiere: Boolean = true,     // ébloui quand la lumière s'allume, lampe plus vive dans la pénombre (caméra)
     val gainSuivi: Float = 0.9f,           // réactivité de la tête (0,3 à 2)
     val gainInclinaison: Float = 1.6f,     // le suivi vertical est amplifié d'autant (0,5 à 3)
     val mouvementsVie: Float = 1f,         // ampleur des petits mouvements spontanés (0 = aucun, 2 = marqués)
