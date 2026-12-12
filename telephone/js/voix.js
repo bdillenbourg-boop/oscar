@@ -71,31 +71,37 @@ export class Voix {
     rec.interimResults = true;
     rec.maxAlternatives = 1;
     rec.onstart = () => { this.enCours = true; this.derniereActivite = Date.now(); this.onEtat("ecoute"); };
-    rec.traites = new Set();         // résultats déjà exécutés (Android les met à jour après coup)
+    // Android découpe souvent la parole en plusieurs morceaux (« Oscar » | « quelle heure est-il ») :
+    // on lit toujours l'ensemble des morceaux pas encore traités, comme une seule phrase
+    rec.premier = 0;                 // premier morceau pas encore traité
     rec.onresult = (e) => {
       this.derniereActivite = Date.now();
-      for (let i = e.resultIndex; i < e.results.length; i++) {
-        const texte = e.results[i][0].transcript.trim();
-        if (!texte) continue;
-        this.onEntendu(texte);
-        if (rec.traites.has(i)) continue;
-        const debut = this.provisoire?.rec === rec && this.provisoire.i === i ? this.provisoire.debut : Date.now();
-        if (e.results[i].isFinal) { this.traiter(rec, i, texte, debut); continue; }
-        // Android valide souvent la phrase très tard, ou jamais : on agit quand elle ne bouge plus
-        this.provisoire = { rec, i, texte, debut };
-        clearTimeout(this.minuterieStable);
-        this.minuterieStable = setTimeout(() => {
-          const p = this.provisoire;
-          if (p && p.rec === rec && p.i === i && p.texte === texte) this.traiter(rec, i, texte, debut);
-        }, this.patience(texte));
-      }
+      // Un « Oscar » resté seul plus de 8 s n'est plus rattaché à ce qui suit
+      if (rec.eveil && Date.now() - rec.eveil.a > 8000) { rec.premier = rec.eveil.fin; rec.eveil = null; }
+      const morceaux = Array.from(e.results).slice(rec.premier);
+      const texte = morceaux.map((r) => r[0].transcript.trim()).filter(Boolean).join(" ").trim();
+      if (!texte) return;
+      this.onEntendu(texte);
+      const debut = this.provisoire?.rec === rec ? this.provisoire.debut : Date.now();
+      const fin = e.results.length;
+      this.provisoire = { rec, texte, fin, debut };
+      // On agit quand la phrase ne bouge plus ; plus vite si Android l'a validée et qu'elle semble complète
+      const valide = e.results[fin - 1].isFinal;
+      const attente = this.patience(texte);
+      const delai = valide && attente <= (reglages.patience || 2) * 1000 ? 800 : attente;
+      clearTimeout(this.minuterieStable);
+      this.minuterieStable = setTimeout(() => {
+        const p = this.provisoire;
+        if (p && p.rec === rec && p.texte === texte) this.traiter(rec, texte, fin, debut);
+      }, delai);
     };
     // Chrome arrête l'écoute après un silence : on traite ce qui restait en suspens, puis on relance
     rec.onend = () => {
       this.enCours = false;
       if (this.rec === rec) this.rec = null;
       const p = this.provisoire;
-      if (p && p.rec === rec && !rec.traites.has(p.i) && !this.parle && !this.suspendu) this.traiter(rec, p.i, p.texte, p.debut);
+      if (p && p.rec === rec && !this.parle && !this.suspendu) this.traiter(rec, p.texte, p.fin, p.debut);
+      if (this.provisoire?.rec === rec) this.provisoire = null;
       if (!this.parle && !this.suspendu) this.onEtat("pause");
       setTimeout(() => this.lancerEcoute(), this.pauseErreur || 250);
       this.pauseErreur = 0;
@@ -129,12 +135,12 @@ export class Voix {
     return base;
   }
 
-  traiter(rec, i, texte, debut) {
-    rec.traites.add(i);
-    if (this.provisoire?.rec === rec && this.provisoire.i === i) this.provisoire = null;
+  traiter(rec, texte, fin, debut) {
     clearTimeout(this.minuterieStable);
-    // « Oscar » seul : on garde ce résultat ouvert, la suite de la phrase peut encore arriver dedans
-    if (this.phrase(texte, debut) === "eveil") rec.traites.delete(i);
+    this.provisoire = null;
+    // « Oscar » seul : on garde les morceaux ouverts, la suite de la phrase s'y ajoutera
+    if (this.phrase(texte, debut) === "eveil") rec.eveil = { a: Date.now(), fin };
+    else { rec.premier = fin; rec.eveil = null; }
   }
 
   phrase(texte, debut = Date.now()) {

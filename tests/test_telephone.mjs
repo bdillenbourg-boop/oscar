@@ -124,6 +124,17 @@ assert.equal(demandes.length, 2, "pas encore : la phrase finit par « de »");
 r3("Oscar mets un minuteur de 5 minutes pour la colle");
 await new Promise((r) => setTimeout(r, 2300));
 assert.equal(demandes.at(-1), "mets un minuteur de 5 minutes pour la colle");
+// « Oscar », pause, puis la suite dans un second morceau : une seule demande, complète
+rec3.onend();
+await new Promise((r) => setTimeout(r, 400));   // OSCAR relance l'écoute tout seul
+const rec4 = instances.at(-1);
+assert.notEqual(rec4, rec3);
+const morceau = (t, f) => Object.assign([{ transcript: t }], { isFinal: f });
+rec4.onresult({ resultIndex: 0, results: [morceau("Oscar", true)] });
+rec4.onresult({ resultIndex: 1, results: [morceau("Oscar", true), morceau("quelle heure", false)] });
+rec4.onresult({ resultIndex: 1, results: [morceau("Oscar", true), morceau("quelle heure est-il", false)] });
+await new Promise((r) => setTimeout(r, 2300));
+assert.equal(demandes.at(-1), "quelle heure est-il");
 clearInterval(v2.garde);
 
 console.log("Tests téléphone : tout est conforme.");
