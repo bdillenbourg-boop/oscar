@@ -120,6 +120,14 @@ export class Voix {
     if (oui) setTimeout(() => { if (Date.now() >= this.attenteJusqua) this.onEcoute(false); }, 8100);
   }
 
+  // Appui sur les yeux : comme si l'on avait dit « Oscar »
+  ecouterMaintenant() {
+    if (!this.actif) { this.actif = true; }
+    this.attenteJusqua = Date.now() + 8000;
+    this.ecoute(true);
+    if (!this.rec && !this.parle) this.lancerEcoute();
+  }
+
   // Prolonge l'écoute après une réponse : on peut enchaîner sans redire « Oscar »
   prolongerEcoute(ms = 6000) { this.attenteJusqua = Date.now() + ms; this.ecoute(true); }
 

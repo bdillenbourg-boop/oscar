@@ -147,6 +147,8 @@ function brancher() {
   gemini.onErreur = (m) => sousTitre(`Gemini : ${m}`);
   voix.onDemande = (texte) => traiterDemande(texte);
   outils.ouvrirGemini = ouvrirGemini;
+  // Toucher les yeux revient à dire « Oscar » : utile si le nom passe mal
+  $("visage").addEventListener("click", () => voix?.ecouterMaintenant());
 
   tete.onReveil = () => { yeux.changerHumeur("content"); setTimeout(() => yeux.changerHumeur("neutre"), 1500); };
   tete.onEndormi = () => sousTitre("");
@@ -351,4 +353,11 @@ function majListes() {
 }
 
 // Service hors ligne : l'appli s'ouvre même sans réseau (Gemini, lui, demande internet)
-if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js").catch(() => {});
+// Quand une nouvelle version arrive, on recharge une fois, tant qu'OSCAR n'est pas encore réveillé
+if ("serviceWorker" in navigator) {
+  const avaitUneVersion = !!navigator.serviceWorker.controller;
+  navigator.serviceWorker.register("sw.js", { updateViaCache: "none" }).then((r) => r.update()).catch(() => {});
+  navigator.serviceWorker.addEventListener("controllerchange", () => {
+    if (avaitUneVersion && !$("demarrage").hidden) location.reload();
+  });
+}
