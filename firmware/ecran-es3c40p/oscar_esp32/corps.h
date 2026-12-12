@@ -45,7 +45,8 @@ class Coeur {
     return 0;
   }
 
-  void dessiner(LGFX_Sprite& t, float tension, bool connecte, const char* humeur, uint32_t ms) {
+  // Température extérieure (manomètre de gauche) et de l'atelier (à droite) ; NAN si inconnue
+  void dessiner(LGFX_Sprite& t, float tempExt, float tempAtelier, bool connecte, const char* humeur, uint32_t ms) {
     bool dort = strcmp(humeur, "endormi") == 0 || humeur[0] == 0;
     float bpm = dort ? 40 : strcmp(humeur, "content") == 0 ? 80 : strcmp(humeur, "surpris") == 0 ? 108
               : strcmp(humeur, "ecoute") == 0 ? 70 : strcmp(humeur, "triste") == 0 ? 48 : 62;
@@ -66,8 +67,9 @@ class Coeur {
     for (auto& p : TUYAUX) tuyau(t, p, onde);
     for (auto& v : VANNES) vanneVolant(t, v[0], v[1], v[2]);
     coeur(t, 240, 166, 1 + 0.035f * b);
-    manometre(t, 62, 258, tension <= 0 ? -1 : (tension - 10) / 4.0f, "VOLTS", true, tension);
-    manometre(t, 418, 258, 0.25f + 0.55f * b + (dort ? 0 : 0.1f), "PRESSION", false, 0);
+    // Échelles : extérieur de −10 à 40 °C, atelier de 0 à 40 °C ; l'aiguille frémit au battement
+    manometre(t, 62, 258, isnan(tempExt) ? -1 : (tempExt + 10) / 50.0f + 0.006f * b, "EXTÉRIEUR", tempExt, (0 + 10) / 50.0f, (30 + 10) / 50.0f);
+    manometre(t, 418, 258, isnan(tempAtelier) ? -1 : tempAtelier / 40.0f + 0.006f * b, "ATELIER", tempAtelier, 12 / 40.0f, 28 / 40.0f);
     lampe(t, 446, 92, connecte, ms);
     vapeur(t, dt);
     if (dort) zzz(t, ms);
@@ -292,24 +294,28 @@ class Coeur {
     t.drawString("OSCAR", cx, cy + 82 * s + 1);
   }
 
-  // ── Manomètre (fraction 0 à 1 ; négative = pas de mesure) ──
-  static void manometre(LGFX_Sprite& t, int cx, int cy, float frac, const char* nom, bool zoneBasse, float valeur) {
+  // ── Manomètre de température (fraction 0 à 1 ; négative = pas de mesure).
+  //    Zone froide sous « froid », zone chaude au-dessus de « chaud » (fractions).
+  static void manometre(LGFX_Sprite& t, int cx, int cy, float frac, const char* nom, float valeur, float froid, float chaud) {
     const int r = 40;
     t.fillCircle(cx + 3, cy + 4, r + 7, FER_SOMBRE);
     t.fillCircle(cx, cy, r + 7, ACIER_SOMBRE);
     t.fillCircle(cx, cy, r + 5, ACIER);
     t.drawCircle(cx, cy, r + 3, ACIER_CLAIR);
     t.fillCircle(cx, cy, r, CADRAN);
+    // Zones froide et chaude, en teintes sourdes
+    for (float d = 150; d < 150 + froid * 240; d += 3) {
+      float m = d * PI / 180;
+      t.fillCircle(cx + (r - 5) * cosf(m), cy + (r - 5) * sinf(m), 2, 0x3E5A78);
+    }
+    for (float d = 150 + chaud * 240; d < 390; d += 3) {
+      float m = d * PI / 180;
+      t.fillCircle(cx + (r - 5) * cosf(m), cy + (r - 5) * sinf(m), 2, 0x7A2A22);
+    }
     for (int i = 0; i <= 8; ++i) {
       float m = (150 + i * 30) * PI / 180;
       int l = i % 2 ? 5 : 9;
       t.drawLine(cx + (r - 3) * cosf(m), cy + (r - 3) * sinf(m), cx + (r - 3 - l) * cosf(m), cy + (r - 3 - l) * sinf(m), ENCRE);
-    }
-    // Zone rouge : sous 11 V pour la tension, en haut pour la pression
-    float d0 = zoneBasse ? 150 : 330, d1 = zoneBasse ? 210 : 390;
-    for (float d = d0; d < d1; d += 3) {
-      float m = d * PI / 180;
-      t.fillCircle(cx + (r - 5) * cosf(m), cy + (r - 5) * sinf(m), 2, 0x7A2A22);
     }
     if (frac >= 0) {
       if (frac > 1) frac = 1;
@@ -321,16 +327,12 @@ class Coeur {
     t.setFont(&fonts::efontJA_16);
     t.setTextDatum(textdatum_t::middle_center);
     t.setTextColor(ENCRE);
-    if (zoneBasse) {
-      char s[12];
-      if (valeur > 0) snprintf(s, sizeof s, "%.1f V", valeur); else snprintf(s, sizeof s, "-- V");
-      for (char* c = s; *c; ++c) if (*c == '.') *c = ',';
-      t.drawString(s, cx, cy + 20);
-    } else {
-      t.drawString("bar", cx, cy + 20);
-    }
+    char s[16];
+    if (!isnan(valeur)) snprintf(s, sizeof s, "%.1f°", valeur); else snprintf(s, sizeof s, "--°");
+    for (char* c = s; *c; ++c) if (*c == '.') *c = ',';
+    t.drawString(s, cx, cy + 20);
     // Étiquette sous le cadran
-    int lw = strlen(nom) * 9 + 12;
+    int lw = t.textWidth(nom) + 12;
     t.fillRoundRect(cx - lw / 2, cy + r + 4, lw, 16, 3, FER_SOMBRE);
     t.setTextColor(ACIER_CLAIR);
     t.drawString(nom, cx, cy + r + 12);

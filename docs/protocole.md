@@ -24,7 +24,7 @@ Chaque message est une courte ligne de texte en UTF‑8 : une lettre, puis les a
 | `D texte` | `D C'est parti pour 5 minutes.` | Dernière phrase prononcée, affichée en bas de l’écran. |
 | `E humeur` | `E content` | Humeur courante (réservé à un affichage futur). |
 | `P` | `P` | Test de liaison : l’ESP32 répond `P`. |
-| `Y réseau<tab>mot de passe` | `Y Atelier\tsecret` | Identifiants Wi‑Fi, séparés par une tabulation. L’ESP32 les garde en mémoire et se reconnecte à chaque démarrage. |
+| `Y réseau<tab>mot de passe` | `Y Atelier\tsecret` | Identifiants Wi‑Fi, séparés par une tabulation. L’ESP32 les garde en mémoire et se reconnecte à chaque démarrage. On peut aussi les saisir dans la page de réglages de l’ESP32 (portail « OSCAR-reglages » au premier démarrage, puis `http://oscar.local`). |
 | `W id génération adresse canal action` | `W 3 2 192.168.1.41 0 on` | Commande d’une prise Shelly relayée par l’ESP32 sur le réseau local. Génération `1` ou `2` (Plus, Pro et suivantes), action `on`, `off`, `toggle` ou `etat`. |
 
 ## De l’ESP32 vers le téléphone
@@ -37,6 +37,7 @@ Chaque message est une courte ligne de texte en UTF‑8 : une lettre, puis les a
 | `P` | `P` | Réponse au test de liaison. |
 | `y ok adresse` ou `y err` | `y ok 192.168.1.30` | Connexion Wi‑Fi réussie (avec l’adresse de l’ESP32) ou échouée après 20 secondes. |
 | `w id résultat` | `w 3 on` | Réponse à une commande `W` : `on`, `off`, `injoignable`, `pas de Wi-Fi` ou `occupé`. |
+| `C n° clé=valeur … : nom` | `C 33 l=1 t=17.4 h=58 b=90 : H&T BT Atelier` | Appareil Shelly de la maison dont l’état a changé (au plus toutes les 5 s par appareil). `n°` : rang dans `appareils.h`. Clés : `l` en ligne (0/1), `t` température (°C), `h` humidité (%), `b` pile (%), `c` consigne (°C), `r` relais (0/1), `o` ouvert (0/1), `f` fumée (0/1). Le nom vient après « : ». |
 
 ## Pourquoi l’ESP32 relaie les prises
 

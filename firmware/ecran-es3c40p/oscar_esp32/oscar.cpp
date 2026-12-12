@@ -16,6 +16,8 @@
 #include "sts.h"
 #include "ecran.h"
 #include "corps.h"
+#include "reseau.h"
+#include "pages_maison.h"
 #include "shelly.h"
 #include <WiFi.h>
 #include <HTTPClient.h>
@@ -107,7 +109,10 @@ static bool fixerOrigine(Axe& a) {
 }
 
 // Pages de l'écran : le cœur par défaut ; un appui ouvre le menu
-enum class Page : uint8_t { Coeur, Menu, Infos, Reglage, Lumiere };
+enum class Page : uint8_t { Coeur, Menu, Infos, Reglage, Lumiere, Maison };
+static tableau::Tableau tableauMaison;
+static maison::Mesure mesuresEcran[maison::NB_APPAREILS];   // copie pour l'affichage
+static uint32_t envoiMaisonMs[maison::NB_APPAREILS];        // dernier envoi au téléphone
 static Page page = Page::Coeur;
 static uint32_t dernierAppuiMs = 0;
 static corps::Coeur coeur;
@@ -186,13 +191,6 @@ static QueueHandle_t fileShelly;
 static bool wifiAnnonce = false;
 static uint32_t debutWifiMs = 0;
 
-static void connecterWifi(const String& reseau, const String& motDePasse) {
-  WiFi.mode(WIFI_STA);
-  WiFi.setAutoReconnect(true);
-  WiFi.begin(reseau.c_str(), motDePasse.c_str());
-  wifiAnnonce = false;
-  debutWifiMs = millis();
-}
 
 static String requeteHttp(const char* ip, const std::string& chemin) {
   HTTPClient http;
@@ -309,15 +307,11 @@ static void traiter(const char* txt) {
       if (MinuteurAffiche* m = trouverMinuteur(c.id, false)) m->actif = false;
       break;
     case Type::Ping: notifier("P"); break;
-    case Type::Wifi: {
-      Preferences prefs; prefs.begin("oscar", false);
-      bool memes = prefs.getString("reseau", "") == c.texte.c_str() && prefs.getString("mdp", "") == c.texte2.c_str();
-      prefs.putString("reseau", c.texte.c_str()); prefs.putString("mdp", c.texte2.c_str());
-      prefs.end();
-      // Mêmes identifiants et déjà connecté : on se contente de redonner l'adresse au téléphone
-      if (memes && WiFi.status() == WL_CONNECTED) wifiAnnonce = false;
-      else connecterWifi(c.texte.c_str(), c.texte2.c_str());
-      break; }
+    case Type::Wifi:
+      // Le Wi-Fi est géré par la tâche réseau (reseau.h), qui garde les identifiants
+      reseau::changerWifi(c.texte.c_str(), c.texte2.c_str());
+      wifiAnnonce = false; debutWifiMs = millis();
+      break;
     case Type::Shelly: {
       DemandeShelly d{};
       d.id = c.id; d.generation = (int)c.a; d.canal = (int)c.b;
@@ -370,6 +364,11 @@ static void console() {
       Axe* a = id == axeRotation.id ? &axeRotation : id == axeInclinaison.id ? &axeInclinaison : nullptr;
       if (!a) Serial.println("Usage : origine <identifiant>");
       else if (!fixerOrigine(*a)) Serial.println("Échec : servo absent ?");
+    } else if (ligne == "reseau") {
+      static const char* const NOMS[] = {"clé non renseignée", "en attente", "connecté", "clé refusée", "erreur"};
+      Serial.printf("Wi-Fi : %s · %s · adresse %s · cloud Shelly : %s\n",
+                    reseau::modePortail ? "portail « OSCAR-reglages » ouvert" : "portail fermé",
+                    reseau::wifiOk ? "connecté" : "non connecté", reseau::adresseIP, NOMS[(int)reseau::etatCloud]);
     } else if (ligne == "usine") {
       reglagesUsine();
       Serial.println("Origines, sens et butées remis aux valeurs de config.h.");
@@ -386,7 +385,7 @@ static void console() {
       if (!coupleActif) Serial.println("Couple relâché : tape « couple » pour que le servo bouge.");
       Serial.printf("Inclinaison demandée : %.1f° (butées %.0f° à %.0f°)\n", cibleInclin, axeInclinaison.mini, axeInclinaison.maxi);
     } else if (ligne.length()) {
-      Serial.println("Commandes : scan | id <ancien> <nouveau> | calage | couple | origine <id> | position | incl <degrés> | usine");
+      Serial.println("Commandes : scan | id <ancien> <nouveau> | calage | couple | origine <id> | position | incl <degrés> | usine | reseau");
     }
     ligne = "";
   }
@@ -514,6 +513,31 @@ static void majVue() {
   vue.test = etapeTest != 0;
 }
 
+// ── Maison : capteurs de référence du cœur et envoi au téléphone ───────────
+static const int REF_EXTERIEUR = tableau::reference(maison::NB_PIECES - 1);
+static const int REF_ATELIER = tableau::trouver("H&T BT Atelier");
+static_assert(maison::NB_APPAREILS > 0, "liste des appareils vide");
+
+// « C <n°> clé=valeur ... : nom » à chaque changement, au plus toutes les 5 s par appareil
+static void envoyerMaison(uint32_t ms) {
+  for (int i = 0; i < maison::NB_APPAREILS; ++i) {
+    uint32_t ch = reseau::changeMs[i];
+    if (!ch || (envoiMaisonMs[i] && (int32_t)(ch - envoiMaisonMs[i]) <= 0)) continue;
+    if (envoiMaisonMs[i] && ms - envoiMaisonMs[i] < 5000) continue;
+    const maison::Mesure& m = mesuresEcran[i];
+    char s[180];
+    int n = snprintf(s, sizeof s, "C %d l=%d", i, m.enLigne ? 1 : 0);
+    auto ajouter = [&](const char* k, float v, int dec) { if (!isnan(v) && n < (int)sizeof s - 20) n += snprintf(s + n, sizeof s - n, " %s=%.*f", k, dec, v); };
+    ajouter("t", m.temp, 1); ajouter("h", m.hum, 0); ajouter("b", m.bat, 0); ajouter("c", m.consigne, 1);
+    if (m.relais >= 0) n += snprintf(s + n, sizeof s - n, " r=%d", m.relais);
+    if (m.ouvert >= 0) n += snprintf(s + n, sizeof s - n, " o=%d", m.ouvert);
+    if (m.fumee >= 0) n += snprintf(s + n, sizeof s - n, " f=%d", m.fumee);
+    snprintf(s + n, sizeof s - n, " : %s", maison::APPAREILS[i].nom);
+    notifier(s);
+    envoiMaisonMs[i] = ms;
+  }
+}
+
 // ── Programme principal ─────────────────────────────────────────────────────
 void setup() {
   Serial.begin(115200);
@@ -537,10 +561,9 @@ void setup() {
   // Wi-Fi mémorisé (envoyé une première fois depuis les réglages du téléphone)
   fileShelly = xQueueCreate(6, sizeof(DemandeShelly));
   xTaskCreatePinnedToCore(tacheShelly, "shelly", 6144, nullptr, 1, nullptr, 0);
-  Preferences prefs; prefs.begin("oscar", true);
-  String reseau = prefs.getString("reseau", ""), mdp = prefs.getString("mdp", "");
-  prefs.end();
-  if (reseau.length()) connecterWifi(reseau, mdp);
+  // Wi-Fi, page de réglages et lecture des appareils Shelly (tâche sur le cœur 0)
+  reseau::demarrer();
+  debutWifiMs = millis();
   deconnexionMs = millis();
   demarrerBLE();
 }
@@ -575,14 +598,27 @@ void loop() {
 
   Appui a = ecran.lireAppui();
   if (a.nouveau) { dernierAppuiMs = maintenant; Serial.printf("Écran : doigt posé en %ld,%ld\n", (long)a.x, (long)a.y); }
-  // Sans appui pendant 30 s, retour au cœur (sauf pendant un réglage de servo)
-  if (page != Page::Coeur && page != Page::Reglage && maintenant - dernierAppuiMs > 30000) page = Page::Coeur;
+  // Sans appui pendant 30 s (2 min sur les pages de la maison), retour au cœur, sauf pendant un réglage de servo
+  uint32_t inactif = page == Page::Maison ? 120000 : 30000;
+  if (page != Page::Coeur && page != Page::Reglage && maintenant - dernierAppuiMs > inactif) page = Page::Coeur;
+
+  // Mesures de la maison : copie pour l'affichage, fumée prioritaire, envoi des changements au téléphone
+  static uint32_t derniereCopie = 0;
+  if (maintenant - derniereCopie >= 1000) {
+    derniereCopie = maintenant;
+    reseau::copier(mesuresEcran);
+    if (tableauMaison.fumee(mesuresEcran, maintenant) >= 0 && page != Page::Maison) { page = Page::Maison; dernierDessin = 0; }
+    if (etat.connecte) envoyerMaison(maintenant);
+  }
+  reseau::pagePrioritaire = (page == Page::Maison && tableauMaison.page >= 1 && tableauMaison.page <= maison::NB_PIECES)
+                              ? tableauMaison.page - 1 : -1;
 
   switch (page) {
     case Page::Coeur:
       if (a.nouveau) { page = Page::Menu; dernierDessin = 0; }
       else if (maintenant - dernierDessin >= 80) {
-        coeur.dessiner(ecran.toile(), etat.tension, etat.connecte, etat.humeur, maintenant);
+        coeur.dessiner(ecran.toile(), mesuresEcran[REF_EXTERIEUR].temp, mesuresEcran[REF_ATELIER].temp,
+                       etat.connecte, etat.humeur, maintenant);
         ecran.pousser();
         dernierDessin = maintenant;
       }
@@ -592,6 +628,7 @@ void loop() {
       if (a.nouveau) {
         switch (Ecran::choixA(Ecran::MENU, a.x, a.y)) {
           case Choix::Infos: page = Page::Infos; break;
+          case Choix::Maison: page = Page::Maison; tableauMaison.ouvrir(tableau::PAGE_ACCUEIL); break;
           case Choix::Reglage: ouvrirReglage(); break;
           case Choix::Lumiere: page = Page::Lumiere; break;
           case Choix::Retour: page = Page::Coeur; break;
@@ -628,6 +665,21 @@ void loop() {
       }
       if (page == Page::Lumiere && maintenant - dernierDessin >= 500) { ecran.dessinerLumiere(nuit ? LUMIERE_NUIT : lumiere, nuit); dernierDessin = maintenant; }
       break;
+
+    case Page::Maison: {
+      if (a.nouveau || a.relache || a.long_) {
+        tableau::Retour r = tableauMaison.toucher(a, mesuresEcran, maintenant);
+        if (r == tableau::Retour::SERVOS) ouvrirReglage();
+        else if (r == tableau::Retour::COEUR) page = Page::Coeur;
+        dernierDessin = 0;
+      }
+      if (page == Page::Maison && maintenant - dernierDessin >= 400) {
+        tableau::Bandeau b{etat.connecte, reseau::etatCloud, reseau::wifiOk};
+        tableauMaison.dessiner(ecran.toile(), mesuresEcran, b, reseau::etatCloud, maintenant);
+        ecran.pousser();
+        dernierDessin = maintenant;
+      }
+      break; }
 
     case Page::Reglage:
       if (a.nouveau) actionReglage(Ecran::actionA(a.x, a.y));

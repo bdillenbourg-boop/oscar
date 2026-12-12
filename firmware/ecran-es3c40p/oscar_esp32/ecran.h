@@ -91,10 +91,19 @@ struct VueReglage {
 };
 
 // ── Menu et page de luminosité ──
-enum class Choix : uint8_t { Rien, Infos, Reglage, Lumiere, Retour, Moins, Plus, Nuit };
+enum class Choix : uint8_t { Rien, Infos, Reglage, Lumiere, Retour, Moins, Plus, Nuit, Maison };
 struct Tuile { int16_t x, y, w, h; Choix choix; const char* titre; const char* detail; };
 
-struct Appui { bool nouveau = false; bool long_ = false; int32_t x = 0, y = 0; };
+// Un appui sur l'écran tactile.
+//  nouveau : le doigt vient de se poser (x, y) ; long_ : signalé une fois après 0,7 s ;
+//  relache : le doigt vient de se lever ; x0, y0 : point de départ ; dx, dy : déplacement total.
+struct Appui {
+  bool nouveau = false, long_ = false, relache = false;
+  int32_t x = 0, y = 0, x0 = 0, y0 = 0, dx = 0, dy = 0;
+  uint32_t duree = 0;
+  bool glisse() const { return abs(dx) > 40 || abs(dy) > 40; }
+  bool tape() const { return relache && !glisse() && duree < 700; }
+};
 
 class Ecran {
  public:
@@ -115,12 +124,28 @@ class Ecran {
   Appui lireAppui() {
     Appui a;
     int32_t x, y;
-    if (!lcd_.getTouch(&x, &y)) { appuye_ = false; return a; }
+    bool touche = lcd_.getTouch(&x, &y);
+    if (!touche) {
+      // Le contrôleur perd parfois le doigt une image : on attend 60 ms avant de conclure
+      if (appuye_ && millis() - dernierContact_ > 60) {
+        appuye_ = false;
+        a.relache = true;
+        a.x = derX_; a.y = derY_; a.x0 = x0_; a.y0 = y0_;
+        a.dx = derX_ - x0_; a.dy = derY_ - y0_;
+        a.duree = millis() - debutAppui_;
+        a.long_ = false;
+      }
+      return a;
+    }
+    dernierContact_ = millis();
+    derX_ = x; derY_ = y;
     a.x = x; a.y = y;
-    if (!appuye_) { appuye_ = true; debutAppui_ = millis(); longSignale_ = false; a.nouveau = true; }
-    else if (!longSignale_ && millis() - debutAppui_ > 2000) { longSignale_ = true; a.long_ = true; }
+    if (!appuye_) { appuye_ = true; debutAppui_ = millis(); longSignale_ = false; x0_ = x; y0_ = y; a.nouveau = true; }
+    else if (!longSignale_ && millis() - debutAppui_ > 700 && abs(x - x0_) < 25 && abs(y - y0_) < 25) { longSignale_ = true; a.long_ = true; }
+    a.x0 = x0_; a.y0 = y0_; a.dx = x - x0_; a.dy = y - y0_; a.duree = millis() - debutAppui_;
     return a;
   }
+  bool appuiLongSignale() const { return longSignale_; }
 
   // Minuteur affiché à la hauteur y, ou 0
   static long minuteurA(const EtatEcran& e, int32_t y) {
@@ -132,10 +157,11 @@ class Ecran {
   }
 
   static constexpr Tuile MENU[] = {
-    {16, 56, 216, 118, Choix::Infos, "Infos atelier", "Heure, tension, liaison"},
-    {248, 56, 216, 118, Choix::Reglage, "Réglage des servos", "Origine, sens, butées"},
-    {16, 186, 216, 118, Choix::Lumiere, "Luminosité", "Écran plus ou moins vif"},
-    {248, 186, 216, 118, Choix::Retour, "Retour", "Revenir au cœur"},
+    {12, 56, 148, 118, Choix::Maison, "Maison", "Pièces, Shelly"},
+    {166, 56, 148, 118, Choix::Infos, "Infos", "Heure, tension"},
+    {320, 56, 148, 118, Choix::Reglage, "Servos", "Origine, butées"},
+    {12, 186, 148, 118, Choix::Lumiere, "Luminosité", "Jour, nuit"},
+    {320, 186, 148, 118, Choix::Retour, "Retour", "Au cœur"},
   };
   static constexpr Tuile LUMIERE[] = {
     {16, 200, 140, 104, Choix::Moins, "-", ""},
@@ -334,7 +360,8 @@ class Ecran {
   LGFX_ES3C40P lcd_;
   LGFX_Sprite toile_{&lcd_};
   bool pret_ = false, appuye_ = false, longSignale_ = false;
-  uint32_t debutAppui_ = 0;
+  uint32_t debutAppui_ = 0, dernierContact_ = 0;
+  int32_t x0_ = 0, y0_ = 0, derX_ = 0, derY_ = 0;
 
   void titre(const char* txt) {
     auto& t = toile_;

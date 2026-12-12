@@ -21,3 +21,8 @@ Thumbs.db
 # Tests sur ordinateur
 test_esp32
 *.o
+
+# En-tête ArduinoJson téléchargé par la CI pour les tests
+tests/ArduinoJson.h
+tests/test_esp32
+tests/test_maison
