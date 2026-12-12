@@ -278,7 +278,7 @@ $("coin").addEventListener("pointerdown", () => { appuiLong = setTimeout(ouvrirR
 document.addEventListener("keydown", (e) => { if (e.key === "r" && !dlg.open && $("demarrage").hidden) ouvrirReglages(); });
 
 const CHAMPS = ["cleGemini", "modeleGemini", "voixGemini", "silenceFinConversation", "prises", "wifiReseau", "wifiMotDePasse",
-  "modeEcoute", "motEveil", "voix", "debitVoix", "masqueHaut", "masqueBas", "afficherMasque",
+  "modeEcoute", "patience", "motEveil", "voix", "debitVoix", "masqueHaut", "masqueBas", "afficherMasque",
   "inverserRegard", "gainSuivi", "rotationMax", "inverserRotation", "inverserInclinaison"];
 
 function ouvrirReglages() {

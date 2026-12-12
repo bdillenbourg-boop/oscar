@@ -9,6 +9,7 @@ const DEFAUTS = {
   wifiReseau: "",                // Wi-Fi de l'atelier, transmis à l'ESP32 pour joindre les Shelly
   wifiMotDePasse: "",
   modeEcoute: "nom",
+  patience: 2,
   motEveil: "oscar",
   voix: "",                      // voix de secours du téléphone (sans Gemini)
   debitVoix: 1.05,

@@ -81,13 +81,13 @@ export class Voix {
         if (rec.traites.has(i)) continue;
         const debut = this.provisoire?.rec === rec && this.provisoire.i === i ? this.provisoire.debut : Date.now();
         if (e.results[i].isFinal) { this.traiter(rec, i, texte, debut); continue; }
-        // Android valide souvent la phrase très tard, ou jamais : on agit après 1,2 s sans changement
+        // Android valide souvent la phrase très tard, ou jamais : on agit quand elle ne bouge plus
         this.provisoire = { rec, i, texte, debut };
         clearTimeout(this.minuterieStable);
         this.minuterieStable = setTimeout(() => {
           const p = this.provisoire;
           if (p && p.rec === rec && p.i === i && p.texte === texte) this.traiter(rec, i, texte, debut);
-        }, 1200);
+        }, this.patience(texte));
       }
     };
     // Chrome arrête l'écoute après un silence : on traite ce qui restait en suspens, puis on relance
@@ -119,11 +119,22 @@ export class Voix {
     try { rec.start(); } catch (err) { this.rec = null; this.onEtat("erreur", err.message); }
   }
 
+  // Temps de silence avant d'agir : plus long si la phrase est visiblement inachevée
+  patience(texte) {
+    const base = (reglages.patience || 2) * 1000;
+    const t = sansAccents(texte).replace(/[’']/g, "' ").trim();
+    const mots = t.split(/\s+/);
+    const inacheve = /\b(de|du|des|la|le|les|l'|un|une|pour|a|au|aux|et|ou|dans|sur|en|avec|mon|ma|mes|ton|ta|tes|son|sa|ses|que|qu'|combien|quel|quelle|minuteur|note|allume|eteins|mets|lance)$/.test(t);
+    if (inacheve || (this.motif().test(t) && mots.length <= 2)) return base + 2000;
+    return base;
+  }
+
   traiter(rec, i, texte, debut) {
     rec.traites.add(i);
     if (this.provisoire?.rec === rec && this.provisoire.i === i) this.provisoire = null;
     clearTimeout(this.minuterieStable);
-    this.phrase(texte, debut);
+    // « Oscar » seul : on garde ce résultat ouvert, la suite de la phrase peut encore arriver dedans
+    if (this.phrase(texte, debut) === "eveil") rec.traites.delete(i);
   }
 
   phrase(texte, debut = Date.now()) {
@@ -131,13 +142,16 @@ export class Voix {
     const trouve = this.motif().exec(propre);
     if (trouve) {
       const suite = texte.slice(trouve.index + trouve[0].length).replace(/^[\s,.!?:;'’-]+/, "").trim();
-      if (suite.length > 2) { this.ecoute(false); this.onDemande(suite); }
-      else { this.attenteJusqua = Date.now() + 8000; this.ecoute(true); }
+      if (suite.length > 2) { this.ecoute(false); this.onDemande(suite); return "demande"; }
+      this.attenteJusqua = Date.now() + 8000; this.ecoute(true); return "eveil";
     } else if (debut < this.attenteJusqua + 1500 && texte.length > 1) {
       this.attenteJusqua = 0;
       this.ecoute(false);
       this.onDemande(texte);
-    } else this.onIgnore(texte);
+      return "demande";
+    }
+    this.onIgnore(texte);
+    return "ignore";
   }
 
   ecoute(oui) {

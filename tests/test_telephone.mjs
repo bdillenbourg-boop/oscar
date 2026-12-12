@@ -101,7 +101,7 @@ const rec = instances.at(-1);
 const resultat = (texte, isFinal = false) => rec.onresult({ resultIndex: 0, results: [Object.assign([{ transcript: texte }], { isFinal })] });
 resultat("Oscar quelle");
 resultat("Oscar quelle heure est-il");
-await new Promise((r) => setTimeout(r, 1400));
+await new Promise((r) => setTimeout(r, 2300));
 assert.deepEqual(demandes, ["quelle heure est-il"]);
 resultat("Oscar quelle heure est-il", true);   // validation tardive : ignorée, déjà exécutée
 rec.onend();
@@ -112,6 +112,18 @@ const rec2 = instances.at(-1);
 rec2.onresult({ resultIndex: 0, results: [Object.assign([{ transcript: "Oscar éteins tout" }], { isFinal: false })] });
 rec2.onend();
 assert.deepEqual(demandes, ["quelle heure est-il", "éteins tout"]);
+// Phrase inachevée : OSCAR attend plus longtemps et ne coupe pas la parole
+v2.lancerEcoute();
+const rec3 = instances.at(-1);
+const r3 = (t) => rec3.onresult({ resultIndex: 0, results: [Object.assign([{ transcript: t }], { isFinal: false })] });
+r3("Oscar");
+await new Promise((r) => setTimeout(r, 2300));
+r3("Oscar mets un minuteur de");
+await new Promise((r) => setTimeout(r, 2300));
+assert.equal(demandes.length, 2, "pas encore : la phrase finit par « de »");
+r3("Oscar mets un minuteur de 5 minutes pour la colle");
+await new Promise((r) => setTimeout(r, 2300));
+assert.equal(demandes.at(-1), "mets un minuteur de 5 minutes pour la colle");
 clearInterval(v2.garde);
 
 console.log("Tests téléphone : tout est conforme.");
