@@ -124,16 +124,16 @@ export class Outils {
     // Minuteurs
     if (/(annule|arrete|stop|supprime).*(minuteur|chrono|compte a rebours)/.test(t)) {
       const m = a.annuler("");
-      return m ? `J'arrête le minuteur ${m.libelle}.` : "Il n'y a aucun minuteur en cours.";
+      return m ? (m.libelle === "Minuteur" ? "J'arrête le minuteur." : `J'arrête le minuteur ${m.libelle}.`) : "Il n'y a aucun minuteur en cours.";
     }
     if (/(combien de temps|il reste|reste.t.il|ou en est|ou en sont|quels? minuteurs?)/.test(t) && !lireDuree(t)) {
       if (!a.minuteurs.length) return "Aucun minuteur en cours.";
       return a.minuteurs.map((m) => `${m.libelle} : encore ${formaterDuree(a.restant(m))}`).join(". ") + ".";
     }
-    if (/(minuteur|chrono|compte a rebours|previens.moi dans|rappelle.moi dans)/.test(t)) {
+    if (/(minuteur|timer|chrono|compte a rebours|alarme|sonnerie|minuterie)/.test(t) || (/\bdans\b/.test(t) && /(previens|rappelle|dis.moi|avertis|reveille|sonne)/.test(t))) {
       const s = lireDuree(t);
       if (!s) return "Pour combien de temps ?";
-      const libre = texte.match(/pour (?:la |le |les |l')?([^\d]{3,30})$/i)?.[1]?.trim().replace(/[?!.]+$/, "");
+      const libre = (texte.match(/pour (?:la |le |les |l')?([^\d]{3,30})$/i) || texte.match(/(?:minutes?|heures?|secondes?|min|h) (?:de |d'|pour )([^\d]{3,40})$/i))?.[1]?.trim().replace(/[?!.]+$/, "");
       const m = a.lancer(s, libre ? libre[0].toUpperCase() + libre.slice(1) : "Minuteur");
       return `C'est parti pour ${formaterDuree(m.total)}.`;
     }
@@ -141,9 +141,9 @@ export class Outils {
     // Prises
     const prises = prisesConnues();
     const tout = /\b(tout|toutes les prises|tous les appareils)\b/.test(t);
-    const ordre = t.match(/\b(allume|rallume|eteins|eteint|coupe|demarre|lance|arrete)\b\s+(?:moi\s+)?(?:l'|la |le |les )?(.+)$/);
+    const ordre = t.match(/\b(allumer?|rallumer?|eteins|eteint|eteindre|couper?|demarrer?|lancer?|arreter?|mets en marche|mettre en marche)\b\s+(?:moi\s+)?(?:l'|la |le |les )?(.+)$/);
     if (ordre && (tout || trouverPrise(ordre[2]))) {
-      const on = /allume|demarre|lance/.test(ordre[1]);
+      const on = /allum|demarr|lanc|marche/.test(ordre[1]);
       const cibles = tout ? prises : [trouverPrise(ordre[2])];
       const r = await Promise.all(cibles.map((p) => this.liaison.shelly(p, on ? "on" : "off")));
       if (tout) return r.every((x) => x === (on ? "on" : "off")) ? (on ? "Tout est allumé." : "Tout est éteint.") : "Certaines prises ne répondent pas.";
@@ -167,13 +167,13 @@ export class Outils {
       if (!a.notes.length) return "Il n'y a aucune note.";
       a.effacerNote(a.notes.length - 1); return "J'ai effacé la dernière note.";
     }
-    const note = texte.match(/^(?:note|notes|prends note|ajoute une note|retiens|n'oublie pas)\s*(?:que|:|de)?\s*(.{3,})$/i);
+    const note = texte.match(/^(?:note|notes|prends note|ajoute une note|ajoute à la liste|ajoute sur la liste|ajoute|retiens|n'oublie pas|pense à|il faudra|rappelle-toi)\s*(?:que|qu'|:|de|d')?\s*(.{3,})$/i);
     if (note) { a.noter(note[1]); return "C'est noté."; }
 
     // Heure et date
     const d = new Date();
     if (/quelle heure|l'heure/.test(t)) return `Il est ${d.getHours()} heures ${String(d.getMinutes()).padStart(2, "0")}.`;
-    if (/quel jour|on est le combien|quelle date/.test(t))
+    if (/quel jour|on est le combien|quelle date|la date|quel mois/.test(t))
       return `Nous sommes ${d.toLocaleDateString("fr-FR", { weekday: "long", day: "numeric", month: "long" })}.`;
 
     // Gestes et expressions
@@ -192,11 +192,13 @@ export class Outils {
     // Politesse et présentation
     if (/^(bonjour|salut|coucou|hello|bonsoir|hey)\b/.test(t)) { this.yeux.changerHumeur("content"); return d.getHours() >= 18 ? "Bonsoir ! Je suis là." : "Bonjour ! Je suis là."; }
     if (/\bmerci\b/.test(t)) { this.yeux.changerHumeur("content"); return "Avec plaisir."; }
-    if (/(ca va|comment vas.tu|tu vas bien)/.test(t)) { this.yeux.changerHumeur("content"); return "Très bien, merci. Les servos sont au chaud et l'atelier est calme."; }
+    if (/(tu m'entends|t'es la|tu es la|es.tu la|tu me recois)/.test(t)) { this.yeux.changerHumeur("content"); return "Oui, je suis là."; }
+    if (/^(stop|arrete|tais.toi|chut|silence)$/.test(t)) return "D'accord.";
+    if (/(ca va|comment vas.tu|comment tu vas|tu vas bien)/.test(t)) { this.yeux.changerHumeur("content"); return "Très bien, merci. Les servos sont au chaud et l'atelier est calme."; }
     if (/(qui es.tu|tu es qui|comment tu t'appelles|presente.toi)/.test(t))
       return "Je suis OSCAR, ton compagnon d'atelier. Je surveille les minuteurs, je retiens tes notes et je commande les prises.";
     if (/(bravo|bien joue|t'es (trop )?fort|gentil)/.test(t)) { this.yeux.changerHumeur("content"); this.tete.faireGeste("oui"); return "Merci !"; }
-    if (/(au revoir|a plus|bonne nuit|a demain|tais.toi|chut)/.test(t)) { this.yeux.changerHumeur("content"); return "À plus tard."; }
+    if (/(au revoir|a plus|bonne nuit|a demain)/.test(t)) { this.yeux.changerHumeur("content"); return "À plus tard."; }
     if (/(qu'est.ce que tu sais faire|que sais.tu faire|aide.moi|\baide\b|tu sers a quoi)/.test(t)) return AIDE;
     return null;
   }

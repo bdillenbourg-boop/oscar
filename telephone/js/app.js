@@ -175,7 +175,7 @@ async function traiterDemande(texte, ecrit = false) {
   }
   const reponse = (await outils.local(texte)) ?? (gemini.disponible
     ? "Je n'arrive pas à joindre Gemini. Le téléphone est-il connecté à internet ?"
-    : "Je n'ai pas compris. Dis « Oscar, aide » pour savoir ce que je sais faire.");
+    : `J'ai entendu : « ${texte} ». Je ne sais pas encore faire ça. Dis « Oscar, aide » pour savoir ce que je sais faire.`);
   if (yeux.humeur === "concentre") yeux.changerHumeur("neutre");
   await dire(reponse);
   voix?.prolongerEcoute();
