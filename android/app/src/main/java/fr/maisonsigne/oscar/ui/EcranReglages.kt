@@ -93,9 +93,11 @@ fun EcranReglages(onFermer: () -> Unit) {
                 else "Aucun visage · ${n(ips.toDouble())}${NB}analyses par seconde",
                 color = Color.LightGray, fontSize = 14.sp)
             Curseur("Réactivité de la tête", r.gainSuivi, 0.3f..2f, n(r.gainSuivi.toDouble())) { v -> m { it.copy(gainSuivi = v) } }
+            Curseur("Amplitude verticale du suivi", r.gainInclinaison, 0.5f..3f, "×${NB}${n(r.gainInclinaison.toDouble())}") { v -> m { it.copy(gainInclinaison = v) } }
+            Curseur("Petits mouvements", r.mouvementsVie, 0f..2f, if (r.mouvementsVie < 0.05f) "aucun" else "×${NB}${n(r.mouvementsVie.toDouble())}") { v -> m { it.copy(mouvementsVie = v) } }
             Curseur("Rotation maximale du suivi", r.rotationMax, 20f..120f, "${r.rotationMax.toInt()}°") { v -> m { it.copy(rotationMax = v) } }
             Curseur("Inclinaison minimale", r.inclinaisonMin, -60f..0f, "${n(r.inclinaisonMin.toDouble(), 0)}°") { v -> m { it.copy(inclinaisonMin = v) } }
-            Curseur("Inclinaison maximale", r.inclinaisonMax, -10f..10f, "${n(r.inclinaisonMax.toDouble(), 0)}°") { v -> m { it.copy(inclinaisonMax = v) } }
+            Curseur("Inclinaison maximale", r.inclinaisonMax, -10f..40f, "${n(r.inclinaisonMax.toDouble(), 0)}°") { v -> m { it.copy(inclinaisonMax = v) } }
             Interrupteur("Inverser la rotation", r.inverserRotation) { v -> m { it.copy(inverserRotation = v) } }
             Interrupteur("Inverser l’inclinaison", r.inverserInclinaison) { v -> m { it.copy(inverserInclinaison = v) } }
 

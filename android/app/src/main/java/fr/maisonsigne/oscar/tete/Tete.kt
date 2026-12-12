@@ -44,6 +44,9 @@ class Tete(
         const val CHAMP_V = 52.0
         const val ABSENCE_RECHERCHE = 4_000L
         const val ABSENCE_VEILLE = 60_000L
+        const val CALME_AVANT_VIE = 2_000L     // la tête doit être immobile depuis 2 s
+        const val VIE_ROTATION = 4.0           // amplitude des petits mouvements, pour une ampleur de 1 (deg)
+        const val VIE_INCLINAISON = 3.0
     }
 
     var rotation = 0.0; private set
@@ -56,6 +59,12 @@ class Tete(
     private var prochaineRecherche = 0L
     private var regardNeutreA = Long.MAX_VALUE
 
+    // Petits mouvements de vie : un décalage lent, ajouté à la cible sans fausser le suivi
+    private var vieR = 0.0
+    private var vieI = 0.0
+    private var dernierMouvementSuivi = 0L
+    private var prochaineVie = 0L
+
     private class EnCours(val geste: Geste, var i: Int, var fin: Long, val baseR: Double, val baseI: Double, val modePrecedent: Mode)
     private var geste: EnCours? = null
 
@@ -67,6 +76,7 @@ class Tete(
         if (mode == Mode.VEILLE) { mode = Mode.SUIVI; onReveil() }
         if (etaitAbsent && mode != Mode.GESTE) corps.changerHumeur(Humeur.CONTENT)
         if (mode == Mode.GESTE) return
+        if (mode != Mode.SUIVI) dernierMouvementSuivi = maintenant   // pas de petit mouvement dès l'arrivée
         mode = Mode.SUIVI
 
         // Les yeux regardent la personne tout de suite ; la tête suit plus calmement
@@ -79,7 +89,8 @@ class Tete(
         val g = reglages().gainSuivi * 0.35
         // Personne à gauche dans l'image = à gauche d'OSCAR : il tourne vers sa gauche (rotation positive)
         rotation -= ex * (CHAMP_H / 2) * g
-        inclinaison -= ey * (CHAMP_V / 2) * g
+        inclinaison -= ey * (CHAMP_V / 2) * g * reglages().gainInclinaison
+        dernierMouvementSuivi = maintenant
         envoyer(25 + hypot(ex, ey) * 60)
     }
 
@@ -97,6 +108,7 @@ class Tete(
             corps.changerHumeur(Humeur.CURIEUX)
             prochaineRecherche = 0
         }
+        if (mode == Mode.SUIVI) vivre(maintenant)
         if (mode == Mode.RECHERCHE) {
             if (absence > ABSENCE_VEILLE) { endormir(); return }
             if (maintenant > prochaineRecherche) {
@@ -112,7 +124,27 @@ class Tete(
         }
     }
 
+    /** Pendant le suivi, quand la tête est immobile : un petit mouvement lent toutes les 3 à 7 s. */
+    private fun vivre(maintenant: Long) {
+        val ampleur = reglages().mouvementsVie.toDouble()
+        if (ampleur < 0.05) {
+            if (vieR != 0.0 || vieI != 0.0) { vieR = 0.0; vieI = 0.0; envoyer(10.0) }
+            return
+        }
+        if (maintenant - dernierMouvementSuivi < CALME_AVANT_VIE) { prochaineVie = maxOf(prochaineVie, maintenant + 1000); return }
+        if (maintenant < prochaineVie) return
+        // Une fois sur trois, retour au centre ; sinon un nouveau petit décalage
+        if (hasard.nextInt(3) == 0) { vieR = 0.0; vieI = 0.0 }
+        else {
+            vieR = (hasard.nextDouble() * 2 - 1) * VIE_ROTATION * ampleur
+            vieI = (hasard.nextDouble() * 2 - 1) * VIE_INCLINAISON * ampleur
+        }
+        envoyer(8.0)
+        prochaineVie = maintenant + 3000 + (hasard.nextDouble() * 4000).toLong()
+    }
+
     fun endormir() {
+        vieR = 0.0; vieI = 0.0
         mode = Mode.VEILLE
         geste = null
         corps.changerHumeur(Humeur.ENDORMI)
@@ -143,6 +175,7 @@ class Tete(
         if (g.i >= g.geste.etapes.size) {
             mode = if (g.modePrecedent == Mode.VEILLE) Mode.RECHERCHE else g.modePrecedent
             geste = null
+            dernierMouvementSuivi = maintenant
             return
         }
         val (dr, di, duree) = g.geste.etapes[g.i]
@@ -157,8 +190,12 @@ class Tete(
         val rMax = if (sansBorneSuivi) 120.0 else r.rotationMax.toDouble()
         rotation = rotation.coerceIn(-rMax, rMax)
         inclinaison = inclinaison.coerceIn(r.inclinaisonMin.toDouble(), r.inclinaisonMax.toDouble())
-        val sr = if (r.inverserRotation) -rotation else rotation
-        val si = if (r.inverserInclinaison) -inclinaison else inclinaison
+        // Les petits mouvements ne s'ajoutent que pendant le suivi, dans les mêmes butées
+        val vivant = mode == Mode.SUIVI
+        val rr = if (vivant) (rotation + vieR).coerceIn(-rMax, rMax) else rotation
+        val ii = if (vivant) (inclinaison + vieI).coerceIn(r.inclinaisonMin.toDouble(), r.inclinaisonMax.toDouble()) else inclinaison
+        val sr = if (r.inverserRotation) -rr else rr
+        val si = if (r.inverserInclinaison) -ii else ii
         corps.cible(sr, si, vitesse.coerceIn(5.0, 100.0))
     }
 }

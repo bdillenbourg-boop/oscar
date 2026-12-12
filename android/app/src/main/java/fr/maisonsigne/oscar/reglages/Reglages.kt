@@ -10,9 +10,11 @@ data class Reglages(
     val inverserInclinaison: Boolean = false,
     val inverserRegard: Boolean = false,
     val gainSuivi: Float = 0.9f,           // réactivité de la tête (0,3 à 2)
+    val gainInclinaison: Float = 1.6f,     // le suivi vertical est amplifié d'autant (0,5 à 3)
+    val mouvementsVie: Float = 1f,         // ampleur des petits mouvements spontanés (0 = aucun, 2 = marqués)
     val rotationMax: Float = 100f,         // amplitude utilisée par le suivi (deg)
     val inclinaisonMin: Float = -45f,
-    val inclinaisonMax: Float = 8f,
+    val inclinaisonMax: Float = 20f,
     val cameraActive: Boolean = true,
     val porteeLointaine: Boolean = true,   // analyse en 1920 × 1080, mode précis : visages jusqu'à 4 m environ
     val simulation: Boolean = false,       // sans ESP32 : tête virtuelle et journal des commandes

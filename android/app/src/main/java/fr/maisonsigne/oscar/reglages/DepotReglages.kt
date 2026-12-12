@@ -22,6 +22,8 @@ class DepotReglages(contexte: Context) {
             inverserInclinaison = prefs.getBoolean("inverserInclinaison", d.inverserInclinaison),
             inverserRegard = prefs.getBoolean("inverserRegard", d.inverserRegard),
             gainSuivi = prefs.getFloat("gainSuivi", d.gainSuivi),
+            gainInclinaison = prefs.getFloat("gainInclinaison", d.gainInclinaison),
+            mouvementsVie = prefs.getFloat("mouvementsVie", d.mouvementsVie),
             rotationMax = prefs.getFloat("rotationMax", d.rotationMax),
             inclinaisonMin = prefs.getFloat("inclinaisonMin", d.inclinaisonMin),
             inclinaisonMax = prefs.getFloat("inclinaisonMax", d.inclinaisonMax),
@@ -43,6 +45,8 @@ class DepotReglages(contexte: Context) {
             .putBoolean("inverserInclinaison", r.inverserInclinaison)
             .putBoolean("inverserRegard", r.inverserRegard)
             .putFloat("gainSuivi", r.gainSuivi)
+            .putFloat("gainInclinaison", r.gainInclinaison)
+            .putFloat("mouvementsVie", r.mouvementsVie)
             .putFloat("rotationMax", r.rotationMax)
             .putFloat("inclinaisonMin", r.inclinaisonMin)
             .putFloat("inclinaisonMax", r.inclinaisonMax)
