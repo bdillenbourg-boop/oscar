@@ -39,6 +39,7 @@ import androidx.savedstate.setViewTreeSavedStateRegistryOwner
 import fr.maisonsigne.oscar.Oscar
 import fr.maisonsigne.oscar.R
 import fr.maisonsigne.oscar.audio.ActiviteAudio
+import fr.maisonsigne.oscar.liaison.EtatLiaison
 import fr.maisonsigne.oscar.liaison.Liaison
 import fr.maisonsigne.oscar.liaison.LiaisonBle
 import fr.maisonsigne.oscar.liaison.LiaisonSimulee
@@ -79,6 +80,22 @@ class OscarService : LifecycleService(), SavedStateRegistryOwner {
 
         // Comportement de la tête, dix fois par seconde
         lifecycleScope.launch { while (isActive) { Oscar.tete.tic(Oscar.maintenant()); delay(100) } }
+
+        // L'écran du corps (ESP32) suit l'humeur : rythme du cœur, rouages, sommeil
+        lifecycleScope.launch {
+            var envoyee: Humeur? = null
+            var connecte = false
+            while (isActive) {
+                val h = Oscar.yeux.humeurVisible
+                val c = Oscar.etatLiaison.value == EtatLiaison.CONNECTEE
+                if (c && (h != envoyee || !connecte)) {
+                    Oscar.liaison?.envoyer(Protocole.humeur(h.name.lowercase()))
+                    envoyee = h
+                }
+                connecte = c
+                delay(250)
+            }
+        }
 
         // Journal de contrôle du suivi, toutes les deux secondes (adb logcat -s OSCAR-Service)
         lifecycleScope.launch {

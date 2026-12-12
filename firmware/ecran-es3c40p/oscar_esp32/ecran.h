@@ -90,6 +90,10 @@ struct VueReglage {
   char message[64] = "";
 };
 
+// ── Menu et page de luminosité ──
+enum class Choix : uint8_t { Rien, Infos, Reglage, Lumiere, Retour, Moins, Plus, Nuit };
+struct Tuile { int16_t x, y, w, h; Choix choix; const char* titre; const char* detail; };
+
 struct Appui { bool nouveau = false; bool long_ = false; int32_t x = 0, y = 0; };
 
 class Ecran {
@@ -125,6 +129,77 @@ class Ecran {
       if (e.minuteurs[i].actif && y >= y0 && y < y0 + H_CARTE - 6) return e.minuteurs[i].id;
     }
     return 0;
+  }
+
+  static constexpr Tuile MENU[] = {
+    {16, 56, 216, 118, Choix::Infos, "Infos atelier", "Heure, tension, liaison"},
+    {248, 56, 216, 118, Choix::Reglage, "Réglage des servos", "Origine, sens, butées"},
+    {16, 186, 216, 118, Choix::Lumiere, "Luminosité", "Écran plus ou moins vif"},
+    {248, 186, 216, 118, Choix::Retour, "Retour", "Revenir au cœur"},
+  };
+  static constexpr Tuile LUMIERE[] = {
+    {16, 200, 140, 104, Choix::Moins, "-", ""},
+    {170, 200, 140, 104, Choix::Nuit, "Nuit", ""},
+    {324, 200, 140, 104, Choix::Plus, "+", ""},
+    {372, 6, 100, 32, Choix::Retour, "Retour", ""},
+  };
+
+  template <size_t N>
+  static Choix choixA(const Tuile (&tuiles)[N], int32_t x, int32_t y) {
+    for (auto& b : tuiles) if (x >= b.x && x < b.x + b.w && y >= b.y && y < b.y + b.h) return b.choix;
+    return Choix::Rien;
+  }
+
+  LGFX_Sprite& toile() { return toile_; }
+  bool pret() const { return pret_; }
+  void pousser() { if (pret_) toile_.pushSprite(&lcd_, 0, 0); }
+  void luminosite(uint8_t v) { lcd_.setBrightness(v); }
+
+  void dessinerMenu() {
+    if (!pret_) return;
+    auto& t = toile_;
+    t.fillScreen(teinte::FOND);
+    titre("Menu");
+    for (auto& b : MENU) {
+      t.fillRoundRect(b.x, b.y, b.w, b.h, 10, b.choix == Choix::Retour ? teinte::FOND : teinte::CARTE);
+      t.drawRoundRect(b.x, b.y, b.w, b.h, 10, b.choix == Choix::Retour ? teinte::TRAIT : teinte::OR);
+      t.setTextDatum(textdatum_t::middle_center);
+      t.setFont(&fonts::efontJA_24);
+      t.setTextColor(teinte::TEXTE);
+      t.drawString(b.titre, b.x + b.w / 2, b.y + b.h / 2 - 14);
+      t.setFont(&fonts::efontJA_16);
+      t.setTextColor(teinte::DISCRET);
+      t.drawString(b.detail, b.x + b.w / 2, b.y + b.h / 2 + 20);
+    }
+    t.pushSprite(&lcd_, 0, 0);
+  }
+
+  void dessinerLumiere(uint8_t niveau, bool nuit) {
+    if (!pret_) return;
+    auto& t = toile_;
+    const int W = t.width();
+    t.fillScreen(teinte::FOND);
+    titre("Luminosité");
+    // Jauge
+    int larg = (W - 64) * niveau / 255;
+    t.fillRoundRect(32, 100, W - 64, 40, 8, teinte::CARTE);
+    t.fillRoundRect(32, 100, larg, 40, 8, nuit ? 0x6A4E22 : teinte::OR);
+    char s[24]; snprintf(s, sizeof s, "%d %%", niveau * 100 / 255);
+    t.setFont(&fonts::efontJA_24);
+    t.setTextDatum(textdatum_t::middle_center);
+    t.setTextColor(teinte::TEXTE);
+    t.drawString(s, W / 2, 166);
+    for (auto& b : LUMIERE) {
+      bool actif = b.choix == Choix::Nuit && nuit;
+      t.fillRoundRect(b.x, b.y, b.w, b.h, 10, actif ? teinte::OR : teinte::CARTE);
+      t.drawRoundRect(b.x, b.y, b.w, b.h, 10, teinte::TRAIT);
+      t.setFont(b.h > 40 ? &fonts::efontJA_24 : &fonts::efontJA_16);
+      if (b.choix == Choix::Moins || b.choix == Choix::Plus) t.setTextSize(2);
+      t.setTextColor(actif ? teinte::FOND : teinte::TEXTE);
+      t.drawString(b.titre, b.x + b.w / 2, b.y + b.h / 2);
+      t.setTextSize(1);
+    }
+    t.pushSprite(&lcd_, 0, 0);
   }
 
   void dessinerReglage(const VueReglage& v) {
@@ -260,6 +335,15 @@ class Ecran {
   LGFX_Sprite toile_{&lcd_};
   bool pret_ = false, appuye_ = false, longSignale_ = false;
   uint32_t debutAppui_ = 0;
+
+  void titre(const char* txt) {
+    auto& t = toile_;
+    t.setFont(&fonts::efontJA_24);
+    t.setTextDatum(textdatum_t::middle_left);
+    t.setTextColor(teinte::OR);
+    t.drawString(txt, 14, 22);
+    t.drawFastHLine(0, 44, t.width(), teinte::OR);
+  }
 
   static std::string heure(bool secondes) {
     time_t n = time(nullptr); struct tm l; localtime_r(&n, &l);

@@ -1,4 +1,4 @@
-//  OSCAR · programme de l'ESP32-S3 (carte ES3C40P)
+﻿//  OSCAR · programme de l'ESP32-S3 (carte ES3C40P)
 //
 //  Rôle : exécuter les ordres du téléphone (le « cerveau ») reçus en Bluetooth
 //  basse consommation, piloter les deux servos ST3215, surveiller tension et
@@ -15,6 +15,7 @@
 #include "protocole.h"
 #include "sts.h"
 #include "ecran.h"
+#include "corps.h"
 #include "shelly.h"
 #include <WiFi.h>
 #include <HTTPClient.h>
@@ -103,6 +104,20 @@ static bool fixerOrigine(Axe& a) {
   if (&a == &axeRotation) cibleRotation = 0; else cibleInclin = 0;
   if (coupleAvant) aEnvoyer = true;
   return true;
+}
+
+// Pages de l'écran : le cœur par défaut ; un appui ouvre le menu
+enum class Page : uint8_t { Coeur, Menu, Infos, Reglage, Lumiere };
+static Page page = Page::Coeur;
+static uint32_t dernierAppuiMs = 0;
+static corps::Coeur coeur;
+static uint8_t lumiere = 200;
+static bool nuit = false;
+static constexpr uint8_t LUMIERE_NUIT = 25;
+
+static void appliquerLumiere() { ecran.luminosite(nuit ? LUMIERE_NUIT : lumiere); }
+static void sauverLumiere() {
+  Preferences p; p.begin("ecran", false); p.putUChar("lum", lumiere); p.putBool("nuit", nuit); p.end();
 }
 
 // Page de réglage affichée sur l'écran (les ordres du téléphone sont alors ignorés)
@@ -385,6 +400,7 @@ static void message(const char* m) { strlcpy(vue.message, m, sizeof vue.message)
 
 static void ouvrirReglage() {
   modeReglage = true;
+  page = Page::Reglage;
   etapeTest = 0;
   vue.test = false;
   message("Choisis le servo, puis règle son origine et ses butées.");
@@ -392,6 +408,7 @@ static void ouvrirReglage() {
 
 static void fermerReglage() {
   modeReglage = false;
+  page = Page::Coeur;
   etapeTest = 0;
   vue.test = false;
   aEnvoyer = true;
@@ -504,7 +521,8 @@ void setup() {
   fileCommandes = xQueueCreate(24, sizeof(Ligne));
 
   ecran.begin();
-  ecran.dessiner(etat);
+  { Preferences p; p.begin("ecran", true); lumiere = p.getUChar("lum", 200); nuit = p.getBool("nuit", false); p.end(); }
+  appliquerLumiere();
 
   chargerAxes();
   Serial1.begin(BUS_VITESSE, SERIAL_8N1, BUS_RX_PIN, BUS_TX_PIN);
@@ -556,23 +574,66 @@ void loop() {
   }
 
   Appui a = ecran.lireAppui();
-  if (a.nouveau) Serial.printf("Écran : doigt posé en %ld,%ld\n", (long)a.x, (long)a.y);
-  if (a.long_) Serial.println("Écran : appui long");
-  if (modeReglage) {
-    if (a.nouveau) { Serial.printf("Écran : appui %ld,%ld -> action %d\n", (long)a.x, (long)a.y, (int)Ecran::actionA(a.x, a.y)); actionReglage(Ecran::actionA(a.x, a.y)); }
-    avancerTest();
-    if (modeReglage && maintenant - dernierDessin >= 120) { majVue(); ecran.dessinerReglage(vue); dernierDessin = maintenant; }
-  } else {
-    // Appui long sur le bandeau : page de réglage des servos
-    if (a.long_ && a.y < 44) { ouvrirReglage(); }
-    else if (a.nouveau) {
-      long touche = Ecran::minuteurA(etat, a.y);
-      if (touche) {
-        char s[24]; snprintf(s, sizeof s, "A %ld", touche); notifier(s);
-        if (MinuteurAffiche* m = trouverMinuteur(touche, false)) m->actif = false;
+  if (a.nouveau) { dernierAppuiMs = maintenant; Serial.printf("Écran : doigt posé en %ld,%ld\n", (long)a.x, (long)a.y); }
+  // Sans appui pendant 30 s, retour au cœur (sauf pendant un réglage de servo)
+  if (page != Page::Coeur && page != Page::Reglage && maintenant - dernierAppuiMs > 30000) page = Page::Coeur;
+
+  switch (page) {
+    case Page::Coeur:
+      if (a.nouveau) { page = Page::Menu; dernierDessin = 0; }
+      else if (maintenant - dernierDessin >= 80) {
+        coeur.dessiner(ecran.toile(), etat.tension, etat.connecte, etat.humeur, maintenant);
+        ecran.pousser();
+        dernierDessin = maintenant;
       }
-    }
-    if (maintenant - dernierDessin >= 250) { ecran.dessiner(etat); dernierDessin = maintenant; }
+      break;
+
+    case Page::Menu:
+      if (a.nouveau) {
+        switch (Ecran::choixA(Ecran::MENU, a.x, a.y)) {
+          case Choix::Infos: page = Page::Infos; break;
+          case Choix::Reglage: ouvrirReglage(); break;
+          case Choix::Lumiere: page = Page::Lumiere; break;
+          case Choix::Retour: page = Page::Coeur; break;
+          default: break;
+        }
+        dernierDessin = 0;
+      }
+      if (page == Page::Menu && maintenant - dernierDessin >= 500) { ecran.dessinerMenu(); dernierDessin = maintenant; }
+      break;
+
+    case Page::Infos:
+      if (a.nouveau) {
+        long touche = Ecran::minuteurA(etat, a.y);
+        if (touche) {
+          char s[24]; snprintf(s, sizeof s, "A %ld", touche); notifier(s);
+          if (MinuteurAffiche* m = trouverMinuteur(touche, false)) m->actif = false;
+        } else page = Page::Coeur;   // un appui ailleurs ramène au cœur
+        dernierDessin = 0;
+      }
+      if (page == Page::Infos && maintenant - dernierDessin >= 250) { ecran.dessiner(etat); dernierDessin = maintenant; }
+      break;
+
+    case Page::Lumiere:
+      if (a.nouveau) {
+        switch (Ecran::choixA(Ecran::LUMIERE, a.x, a.y)) {
+          case Choix::Moins: nuit = false; lumiere = (uint8_t)constrain((int)lumiere - 25, 20, 255); break;
+          case Choix::Plus: nuit = false; lumiere = (uint8_t)constrain((int)lumiere + 25, 20, 255); break;
+          case Choix::Nuit: nuit = !nuit; break;
+          case Choix::Retour: page = Page::Menu; break;
+          default: break;
+        }
+        appliquerLumiere(); sauverLumiere();
+        dernierDessin = 0;
+      }
+      if (page == Page::Lumiere && maintenant - dernierDessin >= 500) { ecran.dessinerLumiere(nuit ? LUMIERE_NUIT : lumiere, nuit); dernierDessin = maintenant; }
+      break;
+
+    case Page::Reglage:
+      if (a.nouveau) actionReglage(Ecran::actionA(a.x, a.y));
+      avancerTest();
+      if (modeReglage && maintenant - dernierDessin >= 120) { majVue(); ecran.dessinerReglage(vue); dernierDessin = maintenant; }
+      break;
   }
   delay(2);
 }
