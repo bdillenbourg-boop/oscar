@@ -17,7 +17,15 @@ export class Voix {
     this.parle = false;
     this.attenteJusqua = 0;          // fenêtre d'écoute après le mot d'éveil
     this.actif = false;
+    this.suspendu = false;           // micro laissé à Gemini pendant une conversation
   }
+
+  // Pendant une conversation Gemini, le micro lui appartient : on arrête la reconnaissance
+  suspendre() {
+    this.suspendu = true;
+    try { this.rec?.abort(); } catch { /* déjà arrêtée */ }
+  }
+  reprendre() { this.suspendu = false; this.lancerEcoute(); }
 
   demarrer() {
     if (!this.disponible) throw new Error("Reconnaissance vocale indisponible dans ce navigateur.");
@@ -26,7 +34,7 @@ export class Voix {
   }
 
   lancerEcoute() {
-    if (!this.actif || this.parle || this.rec) return;
+    if (!this.actif || this.parle || this.suspendu || this.rec) return;
     const rec = new Reconnaissance();
     rec.lang = "fr-FR";
     rec.continuous = true;

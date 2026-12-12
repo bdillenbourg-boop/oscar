@@ -10,14 +10,24 @@
 
 namespace protocole {
 
-enum class Type { Inconnue, Cible, Repos, Couple, Humeur, Dire, Minuteur, SupprMinuteur, Note, Heure, Ping };
+enum class Type { Inconnue, Cible, Repos, Couple, Humeur, Dire, Minuteur, SupprMinuteur, Note, Heure, Ping, Wifi, Shelly };
 
 struct Commande {
   Type type = Type::Inconnue;
   float a = 0, b = 0, c = 0;   // valeurs numériques
   long id = 0;                 // identifiant de minuteur
-  std::string texte;           // libellé, phrase, note, humeur
+  std::string texte;           // libellé, phrase, note, humeur ; réseau Wi-Fi
+  std::string texte2;          // mot de passe Wi-Fi ; action Shelly
+  std::string adresse;         // adresse IP d'une prise Shelly
 };
+
+// Lit un mot (jusqu'à l'espace suivant) et avance le curseur
+inline std::string mot(const char*& p) {
+  while (*p == ' ') ++p;
+  const char* d = p;
+  while (*p && *p != ' ' && *p != '\n' && *p != '\r') ++p;
+  return std::string(d, p - d);
+}
 
 // Lit un nombre et avance le curseur ; renvoie false si rien n'est lisible.
 inline bool nombre(const char*& p, float& v) {
@@ -54,6 +64,17 @@ inline Commande decoder(const std::string& ligne) {
     case 'P': c.type = Type::Ping; break;
     case 'H': if (nombre(p, x)) { c.a = x; c.type = Type::Heure; } break;
     case 'K': if (nombre(p, x)) { c.id = (long)x; c.type = Type::SupprMinuteur; } break;
+    case 'Y': {  // Y <réseau>\t<mot de passe>
+      std::string r = reste(p);
+      size_t t = r.find('\t');
+      if (t != std::string::npos && t > 0) { c.texte = r.substr(0, t); c.texte2 = r.substr(t + 1); c.type = Type::Wifi; }
+      break; }
+    case 'W':  // W <id> <génération> <ip> <canal> <on|off|toggle|etat>
+      if (nombre(p, x)) { c.id = (long)x;
+        if (nombre(p, c.a)) { c.adresse = mot(p);
+          if (nombre(p, c.b)) { c.texte2 = mot(p);
+            if (!c.adresse.empty() && !c.texte2.empty()) c.type = Type::Shelly; } } }
+      break;
     case 'M':  // M <id> <restant s> <total s> <libellé>
       if (nombre(p, x)) { c.id = (long)x;
         if (nombre(p, c.a) && nombre(p, c.b)) { c.texte = reste(p); c.type = Type::Minuteur; } }

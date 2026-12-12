@@ -24,6 +24,8 @@ Chaque message est une courte ligne de texte en UTF‑8 : une lettre, puis les a
 | `D texte` | `D C'est parti pour 5 minutes.` | Dernière phrase prononcée, affichée en bas de l’écran. |
 | `E humeur` | `E content` | Humeur courante (réservé à un affichage futur). |
 | `P` | `P` | Test de liaison : l’ESP32 répond `P`. |
+| `Y réseau<tab>mot de passe` | `Y Atelier\tsecret` | Identifiants Wi‑Fi, séparés par une tabulation. L’ESP32 les garde en mémoire et se reconnecte à chaque démarrage. |
+| `W id génération adresse canal action` | `W 3 2 192.168.1.41 0 on` | Commande d’une prise Shelly relayée par l’ESP32 sur le réseau local. Génération `1` ou `2` (Plus, Pro et suivantes), action `on`, `off`, `toggle` ou `etat`. |
 
 ## De l’ESP32 vers le téléphone
 
@@ -33,6 +35,12 @@ Chaque message est une courte ligne de texte en UTF‑8 : une lettre, puis les a
 | `A id` | `A 17` | Minuteur arrêté d’un appui sur l’écran de la face. |
 | `! temperature` | `! temperature` | Refus de remettre le couple : servos encore trop chauds. |
 | `P` | `P` | Réponse au test de liaison. |
+| `y ok adresse` ou `y err` | `y ok 192.168.1.30` | Connexion Wi‑Fi réussie (avec l’adresse de l’ESP32) ou échouée après 20 secondes. |
+| `w id résultat` | `w 3 on` | Réponse à une commande `W` : `on`, `off`, `injoignable`, `pas de Wi-Fi` ou `occupé`. |
+
+## Pourquoi l’ESP32 relaie les prises
+
+L’application est servie en HTTPS, et Chrome interdit à une page sécurisée d’appeler une adresse locale en HTTP comme celle d’une prise Shelly. L’ESP32, lui, est sur le Wi‑Fi de l’atelier : il reçoit l’ordre en Bluetooth, appelle l’API locale de la prise (`/relay/0?turn=on` en génération 1, `/rpc/Switch.Set?id=0&on=true` ensuite) et renvoie l’état réel. Aucun service extérieur n’intervient.
 
 ## Sécurités côté ESP32
 

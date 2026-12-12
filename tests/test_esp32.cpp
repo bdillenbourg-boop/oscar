@@ -5,6 +5,7 @@
 #include <cmath>
 #include "sts.h"
 #include "protocole.h"
+#include "shelly.h"
 using namespace protocole;
 
 int main() {
@@ -46,6 +47,21 @@ int main() {
   assert(degresVersPas(90, -120, 120, 2048, -1) == 1024);
   assert(degresVersPas(45, -60, 10, 2048, 1) == degresVersPas(10, -60, 10, 2048, 1));  // butée haute
   assert(std::fabs(pasVersDegres(3072, 2048, 1) - 90) < 0.01);
+
+  // Wi-Fi et Shelly
+  c = decoder("Y Atelier Bois\tmot de passe!");
+  assert(c.type == Type::Wifi && c.texte == "Atelier Bois" && c.texte2 == "mot de passe!");
+  c = decoder("W 7 2 192.168.1.41 0 toggle");
+  assert(c.type == Type::Shelly && c.id == 7 && c.a == 2 && c.adresse == "192.168.1.41" && c.b == 0 && c.texte2 == "toggle");
+  c = decoder("W 7 2 192.168.1.41"); assert(c.type == Type::Inconnue);
+  assert(shelly::requetes(1, 0, "on").ordre == "/relay/0?turn=on");
+  assert(shelly::requetes(1, 1, "etat").ordre.empty() && shelly::requetes(1, 1, "etat").etat == "/relay/1");
+  assert(shelly::requetes(2, 0, "off").ordre == "/rpc/Switch.Set?id=0&on=false");
+  assert(shelly::requetes(2, 2, "toggle").ordre == "/rpc/Switch.Toggle?id=2");
+  assert(shelly::requetes(2, 0, "etat").etat == "/rpc/Switch.GetStatus?id=0");
+  assert(shelly::lireEtat(1, "{\"ison\": true, \"has_timer\":false}") == 1);
+  assert(shelly::lireEtat(2, "{\"id\":0, \"source\":\"HTTP\", \"output\":false, \"apower\":0}") == 0);
+  assert(shelly::lireEtat(2, "") == -1);
 
   puts("Tests ESP32 : tout est conforme.");
 }

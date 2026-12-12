@@ -1,8 +1,8 @@
 // OSCAR · cache de l'application pour qu'elle s'ouvre sans réseau.
-const VERSION = "oscar-v0.1";
+const VERSION = "oscar-v0.2";
 const FICHIERS = ["./", "index.html", "style.css", "manifest.webmanifest",
   "js/app.js", "js/reglages.js", "js/yeux.js", "js/suivi.js", "js/liaison.js",
-  "js/tete.js", "js/atelier.js", "js/voix.js", "js/cerveau.js"];
+  "js/tete.js", "js/atelier.js", "js/voix.js", "js/gemini.js", "js/outils.js"];
 
 self.addEventListener("install", (e) => e.waitUntil(caches.open(VERSION).then((c) => c.addAll(FICHIERS))));
 self.addEventListener("activate", (e) => e.waitUntil(

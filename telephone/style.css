@@ -48,7 +48,7 @@ dialog h2 { font-weight: 400; font-size: 22px; margin: 10px 0; }
 dialog h3 { color: var(--or-clair); font-weight: 400; font-size: 17px; margin: 18px 0 4px; }
 dialog label { display: block; margin: 8px 0; color: var(--discret); font-size: 15px; }
 dialog label.ligne { display: flex; color: var(--texte); }
-dialog input[type=text], dialog input[type=password], dialog select { width: 100%; min-height: 44px; background: #0d0d0c; border: 1px solid var(--trait); border-radius: 6px; padding: 0 10px; color: var(--texte); }
+dialog input[type=text], dialog input[type=password], dialog select, dialog textarea { width: 100%; min-height: 44px; background: #0d0d0c; border: 1px solid var(--trait); border-radius: 6px; padding: 0 10px; color: var(--texte); }
 dialog .ligne input[type=text] { flex: 1; width: auto; }
 dialog input[type=range] { width: 100%; accent-color: var(--or); }
 dialog input[type=checkbox] { width: 20px; height: 20px; accent-color: var(--or); }
@@ -59,3 +59,4 @@ dialog input[type=checkbox] { width: 20px; height: 20px; accent-color: var(--or)
 dialog footer { display: flex; justify-content: space-between; align-items: center; margin-top: 20px; color: var(--discret); }
 
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
+dialog textarea { padding: 8px 10px; font: 15px/1.4 ui-monospace, monospace; resize: vertical; }

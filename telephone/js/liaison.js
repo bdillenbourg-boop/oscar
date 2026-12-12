@@ -19,7 +19,30 @@ class Base {
     this.file = [];                  // commandes en attente d'envoi
     this.cibleEnAttente = null;      // seule la dernière cible de position compte
     this.envoiEnCours = false;
+    this.attentes = new Map();       // réponses Shelly attendues, par numéro de demande
+    this.numero = 0;
   }
+
+  // Toute ligne reçue de l'ESP32 passe ici
+  recevoir(ligne) {
+    const [l, id, ...reste] = ligne.trim().split(" ");
+    if (l === "w" && this.attentes.has(id)) { this.attentes.get(id)(reste.join(" ")); this.attentes.delete(id); return; }
+    this.onEtat(ligne);
+  }
+
+  // Ordre à une prise Shelly, relayé par l'ESP32 en Wi-Fi. Résout « on », « off » ou un message d'erreur.
+  shelly(prise, action) {
+    if (!this.connecte) return Promise.resolve("ESP32 non connecté");
+    const id = String(++this.numero);
+    return new Promise((ok) => {
+      this.attentes.set(id, ok);
+      this.envoyer(`W ${id} ${prise.gen} ${prise.ip} ${prise.canal} ${action}`);
+      setTimeout(() => { if (this.attentes.delete(id)) ok("pas de réponse"); }, 6000);
+    });
+  }
+
+  // Identifiants Wi-Fi de l'atelier, mémorisés par l'ESP32
+  wifi(reseau, motDePasse) { this.envoyer(`Y ${reseau}\t${motDePasse}`); }
 
   // Les ordres de position sont fusionnés : inutile d'envoyer une cible déjà dépassée
   cible(rotation, inclinaison, vitesse) {
@@ -66,7 +89,7 @@ export class LiaisonBluetooth extends Base {
     const service = await serveur.getPrimaryService(UUID.service);
     this.carCommande = await service.getCharacteristic(UUID.commande);
     const carEtat = await service.getCharacteristic(UUID.etat);
-    carEtat.addEventListener("characteristicvaluechanged", (e) => this.onEtat(decodeur.decode(e.target.value)));
+    carEtat.addEventListener("characteristicvaluechanged", (e) => this.recevoir(decodeur.decode(e.target.value)));
     await carEtat.startNotifications();
     this.connecte = true;
     this.onConnexion(true);
@@ -106,7 +129,7 @@ export class LiaisonSimulee extends Base {
     this.minuterie = setInterval(() => this.avancer(), 50);
     this.etat = setInterval(() => {
       const t = this.tete;
-      this.onEtat(`S ${t.rotation.toFixed(1)} ${t.inclinaison.toFixed(1)} 12.1 31 1`);
+      this.recevoir(`S ${t.rotation.toFixed(1)} ${t.inclinaison.toFixed(1)} 12.1 31 1`);
     }, 500);
   }
 
@@ -118,6 +141,16 @@ export class LiaisonSimulee extends Base {
       this.tete.vitesse = +args[2] || 50;
     } else if (lettre === "R") {
       Object.assign(this.tete, { cibleR: 0, cibleI: -35, vitesse: 15 });
+    }
+    if (lettre === "W") {
+      // Prise simulée : on mémorise son état
+      const [id, , ip, canal, action] = args;
+      const cle = `${ip}/${canal}`;
+      this.prises ||= {};
+      if (action === "on") this.prises[cle] = true;
+      else if (action === "off") this.prises[cle] = false;
+      else if (action === "toggle") this.prises[cle] = !this.prises[cle];
+      setTimeout(() => this.recevoir(`w ${id} ${this.prises[cle] ? "on" : "off"}`), 150);
     }
     if (lettre !== "T") { this.journal.unshift(ligne); this.journal.length = Math.min(this.journal.length, 12); }
     this.onCommande(ligne);

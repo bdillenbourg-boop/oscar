@@ -84,7 +84,7 @@ export class Atelier {
     this.onChange();
   }
 
-  // Résumé lisible, transmis à Claude avec chaque question
+  // Résumé lisible, transmis à Gemini au début de chaque conversation
   resume() {
     const ms = this.minuteurs.map((m) => `« ${m.libelle} » (${m.sonne ? "terminé" : formaterDuree(this.restant(m)) + " restantes"})`);
     return ms.length ? `Minuteurs : ${ms.join(", ")}.` : "Aucun minuteur en cours.";

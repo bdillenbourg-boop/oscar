@@ -1,10 +1,15 @@
 // OSCAR · réglages conservés sur le téléphone (stockage local du navigateur)
 
 const DEFAUTS = {
-  cleApi: "",                    // clé API Claude (reste sur le téléphone)
-  modele: "claude-opus-5-5",
+  cleGemini: "",                 // clé API Gemini (reste sur le téléphone)
+  modeleGemini: "gemini-4-live",
+  voixGemini: "Charon",          // voix de Gemini (Charon, Puck, Kore, Fenrir, Aoede, Zephyr…)
+  silenceFinConversation: 12,    // secondes de silence avant de refermer le micro
+  prises: "",                    // une prise Shelly par ligne : Nom ; IP ; génération ; canal
+  wifiReseau: "",                // Wi-Fi de l'atelier, transmis à l'ESP32 pour joindre les Shelly
+  wifiMotDePasse: "",
   motEveil: "oscar",
-  voix: "",                      // nom de la voix française choisie ("" = automatique)
+  voix: "",                      // voix de secours du téléphone (sans Gemini)
   debitVoix: 1.05,
   masqueHaut: 70,                // bord haut du masque « lunettes », en % de la hauteur d'écran
   masqueBas: 84,                 // bord bas du masque

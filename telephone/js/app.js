@@ -1,4 +1,4 @@
-// OSCAR · assemblage : yeux, repérage, tête, liaison, voix, cerveau, atelier.
+// OSCAR · assemblage : yeux, repérage, tête, liaison, voix, Gemini, outils, atelier.
 
 import { reglages, enregistrer, reinitialiser } from "./reglages.js";
 import { Yeux } from "./yeux.js";
@@ -7,13 +7,14 @@ import { LiaisonBluetooth, LiaisonSimulee } from "./liaison.js";
 import { Tete } from "./tete.js";
 import { Atelier, formaterDuree } from "./atelier.js";
 import { Voix } from "./voix.js";
-import { Cerveau } from "./cerveau.js";
+import { Outils, prisesConnues } from "./outils.js";
+import { Gemini } from "./gemini.js";
 
 const $ = (id) => document.getElementById(id);
 const yeux = new Yeux($("visage"));
 yeux.changerHumeur("endormi");
 
-let liaison, tete, atelier, voix, cerveau, suivi;
+let liaison, tete, atelier, voix, outils, gemini, suivi;
 const sim = () => reglages.simulation;
 
 $("caseSimulation").checked = reglages.simulation;
@@ -28,7 +29,8 @@ $("boutonDemarrer").addEventListener("click", async () => {
     atelier = new Atelier(liaison);
     tete = new Tete(liaison, yeux);
     voix = new Voix();
-    cerveau = new Cerveau({ atelier, tete, yeux });
+    outils = new Outils({ atelier, tete, yeux, liaison });
+    gemini = new Gemini(outils, atelier);
     brancher();
 
     // Le Bluetooth demande un geste de l'utilisateur : c'est le moment
@@ -49,7 +51,6 @@ $("boutonDemarrer").addEventListener("click", async () => {
 
     if (voix.disponible) voix.demarrer();
     else sousTitre("Reconnaissance vocale indisponible : utilise Chrome sur Android.");
-    cerveau.preparer().catch(console.warn);
     setTimeout(() => dire("Bonjour ! Je suis prêt."), 600);
   } catch (e) {
     console.error(e);
@@ -75,7 +76,11 @@ function brancher() {
   liaison.onConnexion = (ok) => {
     $("pastilleLiaison").classList.toggle("ok", ok);
     statut(ok ? (sim() ? "Simulation" : "ESP32 connecté") : "ESP32 déconnecté, nouvelle tentative…");
-    if (ok) { atelier.synchroniser(); tete.envoyer(20); }
+    if (ok) {
+      atelier.synchroniser();
+      tete.envoyer(20);
+      if (reglages.wifiReseau) liaison.wifi(reglages.wifiReseau, reglages.wifiMotDePasse);
+    }
   };
   liaison.onEtat = (ligne) => {
     const [l, ...a] = ligne.trim().split(" ");
@@ -84,6 +89,8 @@ function brancher() {
       $("etatServos").textContent = `Servos : rotation ${r.toFixed(0)}°, inclinaison ${i.toFixed(0)}°, ${v.toFixed(1)} V, ${t} °C${c ? "" : ", couple relâché"}.`;
       if (sim()) dessinerSimulation(r, i);
       if (t >= 65) sousTitre("Servos trop chauds : OSCAR se repose.");
+    } else if (l === "y") {
+      $("etatWifi").textContent = a[0] === "ok" ? `ESP32 connecté au Wi-Fi (${a[1]}).` : "L'ESP32 n'arrive pas à se connecter au Wi-Fi.";
     } else if (l === "A") {
       atelier.retirer(Number(a[0]));       // minuteur arrêté depuis l'écran de la face
     }
@@ -93,17 +100,35 @@ function brancher() {
   atelier.onFin = async (m) => {
     yeux.changerHumeur("surpris");
     tete.faireGeste("etonne");
-    await dire(`Le minuteur ${m.libelle} est terminé !`);
+    await annoncer(`Le minuteur « ${m.libelle} » est terminé.`, `Le minuteur ${m.libelle} est terminé !`);
     yeux.changerHumeur("neutre");
     // Rappel au bout de 30 secondes, puis on le retire au bout de 3 minutes
-    setTimeout(() => atelier.trouver(m.id) && dire(`Je te rappelle : ${m.libelle}, c'est terminé.`), 30000);
+    setTimeout(() => atelier.trouver(m.id) && annoncer(`Rappel : le minuteur « ${m.libelle} » est terminé depuis 30 secondes.`, `Je te rappelle : ${m.libelle}, c'est terminé.`), 30000);
     setTimeout(() => atelier.trouver(m.id) && atelier.retirer(m.id), 180000);
   };
   atelier.onChange = () => { majListes(); if (sim()) majEcranFace(); };
 
-  voix.onEcoute = (oui) => { yeux.changerHumeur(oui ? "ecoute" : "neutre"); if (oui) yeux.cligner(); };
+  // « Oscar » seul : avec Gemini, la conversation s'ouvre tout de suite
+  voix.onEcoute = (oui) => {
+    if (oui && gemini.disponible) return converser(null);
+    yeux.changerHumeur(oui ? "ecoute" : "neutre");
+    if (oui) yeux.cligner();
+  };
   voix.onEntendu = (t) => { $("entendu").textContent = `Entendu : « ${t} »`; };
   voix.onParle = (oui) => { yeux.parle = oui; };
+
+  gemini.onParle = (oui) => { yeux.parle = oui; if (oui && yeux.humeur === "concentre") yeux.changerHumeur("neutre"); };
+  gemini.onNiveau = (n) => { yeux.niveauVoix = n; };
+  gemini.onTranscription = (qui, t) => {
+    if (qui === "personne") { phraseOscar = ""; $("entendu").textContent = `Entendu : « ${t} »`; return; }
+    phraseOscar += t;
+    sousTitre(phraseOscar.trim());
+    clearTimeout(minuterieSousTitre);
+    clearTimeout(minuteriePhrase);
+    minuteriePhrase = setTimeout(() => { liaison.envoyer(`D ${phraseOscar.trim().slice(0, 150)}`); minuterieSousTitre = setTimeout(() => sousTitre(""), 3000); }, 900);
+  };
+  gemini.onFinConversation = () => { yeux.changerHumeur("neutre"); voix.reprendre(); };
+  gemini.onErreur = (m) => sousTitre(`Gemini : ${m}`);
   voix.onDemande = (texte) => traiterDemande(texte);
 
   tete.onReveil = () => { yeux.changerHumeur("content"); setTimeout(() => yeux.changerHumeur("neutre"), 1500); };
@@ -111,17 +136,50 @@ function brancher() {
 }
 
 // Animation de la voix : les yeux « respirent » pendant qu'OSCAR parle
-setInterval(() => { yeux.niveauVoix = yeux.parle ? 0.4 + Math.random() * 0.6 : 0; }, 120);
+// (avec Gemini, le niveau vient de la vraie voix ; avec la voix de secours, on l'imite)
+setInterval(() => { if (voix?.parle) yeux.niveauVoix = 0.4 + Math.random() * 0.6; }, 120);
+let phraseOscar = "", minuteriePhrase;
 
-async function traiterDemande(texte) {
+// Phrase adressée à OSCAR (après son nom, ou écrite dans les réglages)
+async function traiterDemande(texte, ecrit = false) {
   sousTitre(`« ${texte} »`);
   tete.reveiller();
   yeux.changerHumeur("concentre");
-  // Petite marque d'attention : un hochement léger, tête vers la personne
-  const reponse = await cerveau.repondre(texte);
+  if (gemini.disponible) {
+    if (!ecrit) return converser(texte);
+    try { await gemini.ouvrir(); gemini.envoyerTexte(texte); return; }
+    catch (e) { console.warn(e); }
+  }
+  const reponse = (await outils.local(texte)) ?? (gemini.disponible
+    ? "Je n'arrive pas à joindre Gemini. Le téléphone est-il connecté à internet ?"
+    : "Je n'ai pas encore de cerveau connecté : ajoute une clé Gemini dans les réglages.");
   if (yeux.humeur === "concentre") yeux.changerHumeur("neutre");
   await dire(reponse);
   voix?.prolongerEcoute();
+}
+
+// Conversation avec Gemini : le micro passe de la reconnaissance de Chrome à Gemini
+async function converser(premierePhrase) {
+  tete.reveiller();
+  voix.suspendre();
+  yeux.changerHumeur(premierePhrase ? "concentre" : "ecoute");
+  yeux.cligner();
+  try {
+    await gemini.converser(premierePhrase);
+  } catch (e) {
+    console.warn(e);
+    voix.reprendre();
+    const repli = premierePhrase && (await outils.local(premierePhrase));
+    await dire(repli || "Je n'arrive pas à joindre Gemini. Vérifie la clé et la connexion internet.");
+  }
+}
+
+// Annonce d'un événement : par Gemini si possible, sinon par la voix du téléphone
+async function annoncer(pourGemini, texteSecours) {
+  if (gemini.disponible) {
+    try { await gemini.annoncer(pourGemini); return; } catch (e) { console.warn(e); }
+  }
+  await dire(texteSecours);
 }
 
 async function dire(texte) {
@@ -175,7 +233,8 @@ $("coin").addEventListener("pointerdown", () => { appuiLong = setTimeout(ouvrirR
 ["pointerup", "pointerleave", "pointercancel"].forEach((e) => $("coin").addEventListener(e, () => clearTimeout(appuiLong)));
 document.addEventListener("keydown", (e) => { if (e.key === "r" && !dlg.open && $("demarrage").hidden) ouvrirReglages(); });
 
-const CHAMPS = ["cleApi", "modele", "motEveil", "voix", "debitVoix", "masqueHaut", "masqueBas", "afficherMasque",
+const CHAMPS = ["cleGemini", "modeleGemini", "voixGemini", "silenceFinConversation", "prises", "wifiReseau", "wifiMotDePasse",
+  "motEveil", "voix", "debitVoix", "masqueHaut", "masqueBas", "afficherMasque",
   "inverserRegard", "gainSuivi", "rotationMax", "inverserRotation", "inverserInclinaison"];
 
 function ouvrirReglages() {
@@ -196,17 +255,17 @@ for (const c of CHAMPS) {
     const el = e.target;
     const v = el.type === "checkbox" ? el.checked : el.type === "range" ? Number(el.value) : el.value.trim();
     enregistrer({ [c]: v });
-    if (c === "cleApi" || c === "modele") cerveau?.preparer().catch(console.warn);
+    if (c === "cleGemini" || c === "modeleGemini" || c === "voixGemini") gemini?.fermer();
     if (c === "afficherMasque" || c.startsWith("masque")) yeux.taille();
   });
 }
 
 $("envoyerSaisie").addEventListener("click", () => {
   const t = $("saisie").value.trim();
-  if (!t || !cerveau) return;
+  if (!t || !gemini) return;
   $("saisie").value = "";
   dlg.close();
-  traiterDemande(t);
+  traiterDemande(t, true);
 });
 $("saisie").addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); $("envoyerSaisie").click(); } });
 
@@ -217,6 +276,17 @@ $("connecter").addEventListener("click", async () => {
 document.querySelectorAll("[data-geste]").forEach((b) => b.addEventListener("click", () => tete?.faireGeste(b.dataset.geste)));
 $("centrer").addEventListener("click", () => { if (!tete) return; tete.rotation = 0; tete.inclinaison = 0; tete.envoyer(25, true); });
 $("repos").addEventListener("click", () => tete?.endormir());
+$("envoyerWifi").addEventListener("click", () => {
+  if (!liaison?.connecte) { $("etatWifi").textContent = "Connecte d'abord l'ESP32."; return; }
+  liaison.wifi(reglages.wifiReseau, reglages.wifiMotDePasse);
+  $("etatWifi").textContent = "Identifiants envoyés à l'ESP32…";
+});
+$("testerPrises").addEventListener("click", async () => {
+  if (!outils) return;
+  const lignes = [];
+  for (const p of prisesConnues()) lignes.push(`${p.nom} : ${await liaison.shelly(p, "etat")}`);
+  $("etatPrises").textContent = lignes.join(" · ") || "Aucune prise déclarée.";
+});
 $("relacher").addEventListener("click", () => liaison?.envoyer("X 0"));
 $("reinitialiser").addEventListener("click", () => { reinitialiser(); dlg.close(); ouvrirReglages(); });
 
@@ -242,5 +312,5 @@ function majListes() {
   if (!atelier.notes.length) ln.innerHTML = '<li class="discret">Aucune note.</li>';
 }
 
-// Service hors ligne : l'appli s'ouvre même sans réseau (Claude, lui, demande internet)
+// Service hors ligne : l'appli s'ouvre même sans réseau (Gemini, lui, demande internet)
 if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js").catch(() => {});

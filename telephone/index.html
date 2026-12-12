@@ -70,16 +70,26 @@
     <ul id="listeMinuteurs" class="liste"></ul>
     <ul id="listeNotes" class="liste"></ul>
 
-    <h3>Cerveau (Claude)</h3>
-    <label>Clé API Anthropic <input id="cleApi" type="password" autocomplete="off" placeholder="sk-ant-…"></label>
-    <label>Modèle <select id="modele">
-      <option value="claude-opus-5-5">Claude Opus 5.5 (par défaut)</option>
-      <option value="claude-sonnet-5-5">Claude Sonnet 5.5 (plus rapide)</option>
-      <option value="claude-haiku-5-5">Claude Haiku 5.5 (le plus rapide et économique)</option>
+    <h3>Voix et intelligence (Gemini Live)</h3>
+    <label>Clé API Gemini <input id="cleGemini" type="password" autocomplete="off" placeholder="AIza…"></label>
+    <label>Modèle <input id="modeleGemini" type="text" autocomplete="off"></label>
+    <label>Voix de Gemini <select id="voixGemini">
+      <option>Charon</option><option>Puck</option><option>Fenrir</option><option>Orus</option>
+      <option>Kore</option><option>Aoede</option><option>Zephyr</option><option>Leda</option>
     </select></label>
+    <label>Silence avant de refermer le micro (s) <input id="silenceFinConversation" type="range" min="5" max="40" step="1"></label>
     <label>Mot d'éveil <input id="motEveil" type="text"></label>
-    <label>Voix <select id="voix"></select></label>
-    <label>Débit de la voix <input id="debitVoix" type="range" min="0.7" max="1.5" step="0.05"></label>
+    <label>Voix de secours, sans Gemini <select id="voix"></select></label>
+    <label>Débit de la voix de secours <input id="debitVoix" type="range" min="0.7" max="1.5" step="0.05"></label>
+
+    <h3>Prises Shelly</h3>
+    <label>Une prise par ligne : nom ; adresse IP ; génération (1 ou 2) ; canal
+      <textarea id="prises" rows="4" placeholder="Aspirateur ; 192.168.1.41 ; 2 ; 0&#10;Éclairage établi ; 192.168.1.42 ; 1 ; 0"></textarea></label>
+    <label>Wi-Fi de l'atelier (pour que l'ESP32 joigne les prises) <input id="wifiReseau" type="text" autocomplete="off" placeholder="Nom du réseau"></label>
+    <label>Mot de passe Wi-Fi <input id="wifiMotDePasse" type="password" autocomplete="off"></label>
+    <div class="ligne boutons"><button type="button" id="envoyerWifi">Envoyer le Wi-Fi à l'ESP32</button><button type="button" id="testerPrises">Tester les prises</button></div>
+    <p id="etatWifi" class="discret"></p>
+    <p id="etatPrises" class="discret"></p>
 
     <h3>Visage et masque</h3>
     <label>Haut du masque (% de la hauteur) <input id="masqueHaut" type="range" min="40" max="95"></label>

@@ -15,6 +15,10 @@
 #include "protocole.h"
 #include "sts.h"
 #include "ecran.h"
+#include "shelly.h"
+#include <WiFi.h>
+#include <HTTPClient.h>
+#include <Preferences.h>
 
 using protocole::Type;
 
@@ -87,6 +91,52 @@ static void demarrerBLE() {
   pub->setName(OSCAR_NOM_BLE);
   pub->enableScanResponse(true);
   pub->start();
+}
+
+// ── Wi-Fi et prises Shelly ──────────────────────────────────────────────────
+// Les requêtes HTTP partent d'une tâche séparée : les servos ne sont jamais bloqués.
+struct DemandeShelly { long id; int generation; int canal; char ip[40]; char action[8]; };
+static QueueHandle_t fileShelly;
+static bool wifiAnnonce = false;
+static uint32_t debutWifiMs = 0;
+
+static void connecterWifi(const String& reseau, const String& motDePasse) {
+  WiFi.mode(WIFI_STA);
+  WiFi.setAutoReconnect(true);
+  WiFi.begin(reseau.c_str(), motDePasse.c_str());
+  wifiAnnonce = false;
+  debutWifiMs = millis();
+}
+
+static String requeteHttp(const char* ip, const std::string& chemin) {
+  HTTPClient http;
+  http.setTimeout(2500);
+  http.setConnectTimeout(2500);
+  if (!http.begin(String("http://") + ip + chemin.c_str())) return "";
+  int code = http.GET();
+  String corps = code == 200 ? http.getString() : "";
+  http.end();
+  return corps;
+}
+
+static void tacheShelly(void*) {
+  DemandeShelly d;
+  for (;;) {
+    if (xQueueReceive(fileShelly, &d, portMAX_DELAY) != pdTRUE) continue;
+    char rep[48];
+    if (WiFi.status() != WL_CONNECTED) {
+      snprintf(rep, sizeof rep, "w %ld pas de Wi-Fi", d.id);
+    } else {
+      shelly::Requetes r = shelly::requetes(d.generation, d.canal, d.action);
+      String corps;
+      if (!r.ordre.empty()) corps = requeteHttp(d.ip, r.ordre);
+      // La génération 1 renvoie l'état dans la réponse à l'ordre ; sinon on le relit
+      int etat = (d.generation == 1 && corps.length()) ? shelly::lireEtat(1, corps.c_str()) : -1;
+      if (etat < 0) etat = shelly::lireEtat(d.generation, requeteHttp(d.ip, r.etat).c_str());
+      snprintf(rep, sizeof rep, "w %ld %s", d.id, etat == 1 ? "on" : etat == 0 ? "off" : "injoignable");
+    }
+    notifier(rep);
+  }
 }
 
 // ── Servos ──────────────────────────────────────────────────────────────────
@@ -172,6 +222,21 @@ static void traiter(const char* txt) {
       if (MinuteurAffiche* m = trouverMinuteur(c.id, false)) m->actif = false;
       break;
     case Type::Ping: notifier("P"); break;
+    case Type::Wifi: {
+      Preferences prefs; prefs.begin("oscar", false);
+      bool memes = prefs.getString("reseau", "") == c.texte.c_str() && prefs.getString("mdp", "") == c.texte2.c_str();
+      prefs.putString("reseau", c.texte.c_str()); prefs.putString("mdp", c.texte2.c_str());
+      prefs.end();
+      // Mêmes identifiants et déjà connecté : on se contente de redonner l'adresse au téléphone
+      if (memes && WiFi.status() == WL_CONNECTED) wifiAnnonce = false;
+      else connecterWifi(c.texte.c_str(), c.texte2.c_str());
+      break; }
+    case Type::Shelly: {
+      DemandeShelly d{};
+      d.id = c.id; d.generation = (int)c.a; d.canal = (int)c.b;
+      strlcpy(d.ip, c.adresse.c_str(), sizeof d.ip); strlcpy(d.action, c.texte2.c_str(), sizeof d.action);
+      if (xQueueSend(fileShelly, &d, 0) != pdTRUE) { char r[32]; snprintf(r, sizeof r, "w %ld occupé", c.id); notifier(r); }
+      break; }
     case Type::Inconnue: break;
   }
 }
@@ -226,6 +291,14 @@ void setup() {
 
   reglerCouple(true);
   allerAuRepos();
+
+  // Wi-Fi mémorisé (envoyé une première fois depuis les réglages du téléphone)
+  fileShelly = xQueueCreate(6, sizeof(DemandeShelly));
+  xTaskCreatePinnedToCore(tacheShelly, "shelly", 6144, nullptr, 1, nullptr, 0);
+  Preferences prefs; prefs.begin("oscar", true);
+  String reseau = prefs.getString("reseau", ""), mdp = prefs.getString("mdp", "");
+  prefs.end();
+  if (reseau.length()) connecterWifi(reseau, mdp);
   deconnexionMs = millis();
   demarrerBLE();
 }
@@ -248,6 +321,14 @@ void loop() {
   if (!etat.connecte && !enRepos && maintenant - deconnexionMs > DELAI_REPOS_MS) allerAuRepos();
 
   if (maintenant - derniereSurveillance >= 500) { surveiller(); derniereSurveillance = maintenant; }
+
+  // Le téléphone est prévenu quand le Wi-Fi se connecte
+  if (!wifiAnnonce && WiFi.status() == WL_CONNECTED) {
+    char r[40]; snprintf(r, sizeof r, "y ok %s", WiFi.localIP().toString().c_str());
+    notifier(r); wifiAnnonce = true;
+  } else if (!wifiAnnonce && debutWifiMs && maintenant - debutWifiMs > 20000) {
+    notifier("y err"); wifiAnnonce = true;   // mauvais mot de passe ou réseau hors de portée
+  }
 
   long touche = ecran.toucher(etat);
   if (touche) {
