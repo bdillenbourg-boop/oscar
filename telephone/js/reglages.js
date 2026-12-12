@@ -28,11 +28,26 @@ const DEFAUTS = {
 
 const CLE = "oscar.reglages";
 
-export const reglages = { ...DEFAUTS, ...JSON.parse(localStorage.getItem(CLE) || "{}") };
+// On ne garde que ce qui diffère des valeurs par défaut : une amélioration des réglages par
+// défaut profite ainsi aux téléphones déjà configurés
+const enregistres = JSON.parse(localStorage.getItem(CLE) || "{}");
+// Version 2 : l'ancien mode d'écoute « nom » (bips d'Android) laisse place à l'écoute silencieuse
+if ((enregistres.versionReglages || 1) < 2) {
+  if (enregistres.modeEcoute === "nom") delete enregistres.modeEcoute;
+  enregistres.versionReglages = 2;
+}
+export const reglages = { ...DEFAUTS, ...enregistres };
+sauver();
+
+function sauver() {
+  const diff = { versionReglages: 2 };
+  for (const [k, v] of Object.entries(reglages)) if (k in DEFAUTS && v !== DEFAUTS[k]) diff[k] = v;
+  localStorage.setItem(CLE, JSON.stringify(diff));
+}
 
 export function enregistrer(modifs) {
   Object.assign(reglages, modifs);
-  localStorage.setItem(CLE, JSON.stringify(reglages));
+  sauver();
 }
 
 export function reinitialiser() {

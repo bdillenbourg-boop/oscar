@@ -65,7 +65,7 @@ const dialogue = [
   ["bonjour", /^Bon(jour|soir) !/],
   ["qu'est-ce que tu sais faire ?", /^Je sais lancer un minuteur/],
   ["quelles prises tu commandes ?", "Je commande : Aspirateur, Lumière établi."],
-  ["ouvre Gemini", "J'ouvre Gemini."],
+  ["ouvre Gemini", "Touche le bouton pour ouvrir Gemini, ou dis : Hey Google."],
   ["raconte-moi une blague", null],
 ];
 for (const [phrase, attendu] of dialogue) {

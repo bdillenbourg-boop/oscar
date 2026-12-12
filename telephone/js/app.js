@@ -225,18 +225,25 @@ async function dire(texte) {
   minuterieSousTitre = setTimeout(() => sousTitre(""), 2500);
 }
 
-// « Oscar, ouvre Gemini » : l'application Gemini du téléphone prend le relais pour converser.
-// Chrome n'ouvre une autre application que sur un geste : on essaie directement, et l'on affiche
-// un grand bouton pendant 20 secondes au cas où l'ouverture aurait été bloquée.
+// « Oscar, ouvre Gemini » : Chrome n'autorise l'ouverture d'une autre application qu'après un
+// toucher de l'écran. OSCAR libère donc le micro (pour que « Hey Google » fonctionne) et affiche
+// un grand bouton pendant 30 secondes.
 let minuterieGemini;
 function ouvrirGemini() {
   const bouton = $("boutonGemini");
   bouton.hidden = false;
   clearTimeout(minuterieGemini);
-  minuterieGemini = setTimeout(() => { bouton.hidden = true; }, 20000);
-  setTimeout(() => { try { location.href = bouton.href; } catch (e) { console.warn(e); } }, 900);
+  setTimeout(() => voix?.suspendre(), 2500);          // après sa réponse
+  minuterieGemini = setTimeout(() => { bouton.hidden = true; voix?.reprendre(); }, 30000);
 }
-document.addEventListener("visibilitychange", () => { if (document.hidden) $("boutonGemini").hidden = true; });
+$("boutonGemini").addEventListener("click", () => { clearTimeout(minuterieGemini); setTimeout(() => { $("boutonGemini").hidden = true; }, 1000); });
+
+// En arrière-plan (Gemini ouvert, écran éteint…), OSCAR rend le micro ; il le reprend au retour
+document.addEventListener("visibilitychange", () => {
+  if (!voix) return;
+  if (document.hidden) voix.suspendre();
+  else { $("boutonGemini").hidden = true; clearTimeout(minuterieGemini); voix.reprendre(); }
+});
 
 // Témoin du micro, à côté du statut : écoute (vert), parle (doré), pause (gris), erreur (rouge)
 let minuterieMicro, affichageMicroJusqua = 0;

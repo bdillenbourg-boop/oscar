@@ -187,7 +187,7 @@ export class Outils {
     if (/(gemini|gemeni|geminy|jemini|gimini|jimini|gemma|j'ai mini|j ai mini|germini|gemi ni|gemmi)/.test(t) ||
         /\b(ouvre|ouvrir|lance|lancer|demarre|appelle|passe.moi)\b.*\b(j|g)e?m+[iy]/.test(t)) {
       this.ouvrirGemini?.();
-      return "J'ouvre Gemini.";
+      return "Touche le bouton pour ouvrir Gemini, ou dis : Hey Google.";
     }
 
     // Politesse et présentation
