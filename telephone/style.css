@@ -60,3 +60,4 @@ dialog footer { display: flex; justify-content: space-between; align-items: cent
 
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
 dialog textarea { padding: 8px 10px; font: 15px/1.4 ui-monospace, monospace; resize: vertical; }
+.aide { font-size: .85em; opacity: .75; margin: .2em 0 .6em; line-height: 1.35; }

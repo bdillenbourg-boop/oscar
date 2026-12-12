@@ -37,5 +37,39 @@ atelier.annuler("colle");
 assert.equal(envoyes.at(-1), `K ${m.id}`);
 assert.equal(atelier.minuteurs.length, 0);
 
+// Compréhension locale, sans clé ni réseau
+globalThis.window ??= {};
+localStorage.setItem("oscar.reglages", JSON.stringify({ prises: "Aspirateur ; 192.168.1.41 ; 2 ; 0\nLumière établi ; 192.168.1.42 ; 1 ; 0" }));
+const { Outils } = await import("../telephone/js/outils.js");
+const ordres = [], gestes = [];
+const etats = {};
+const outils = new Outils({
+  atelier: new Atelier({ envoyer() {} }),
+  tete: { faireGeste: (g) => gestes.push(g) },
+  yeux: { changerHumeur() {} },
+  liaison: { shelly: async (p, a) => { ordres.push(`${p.nom} ${a}`); if (a !== "etat") etats[p.nom] = a; return etats[p.nom] ?? "off"; } },
+});
+const dialogue = [
+  ["allume l’aspirateur", "Aspirateur allumé."],
+  ["est-ce que l'aspirateur est allumé ?", "Oui, Aspirateur est allumé."],
+  ["éteins la lumière de l'établi", "Lumière établi éteint."],
+  ["éteins tout", "Tout est éteint."],
+  ["mets un minuteur de 10 minutes pour la colle", "C'est parti pour 10 min."],
+  ["combien de temps il reste ?", /^Colle : encore (10|9 min)/],
+  ["note que il faut des vis M5", "C'est noté."],
+  ["lis mes notes", /^Tes dernières notes : .*il faut des vis M5\.$/],
+  ["fais oui de la tête", "Oui !"],
+  ["bonjour", /^Bon(jour|soir) !/],
+  ["qu'est-ce que tu sais faire ?", /^Je sais lancer un minuteur/],
+  ["quelles prises tu commandes ?", "Je commande : Aspirateur, Lumière établi."],
+  ["raconte-moi une blague", null],
+];
+for (const [phrase, attendu] of dialogue) {
+  const r = await outils.local(phrase);
+  if (attendu instanceof RegExp) assert.match(r ?? "", attendu, phrase); else assert.equal(r, attendu, phrase);
+}
+assert.deepEqual(gestes, ["oui"]);
+assert.ok(ordres.includes("Lumière établi off"));
+
 console.log("Tests téléphone : tout est conforme.");
 process.exit(0);

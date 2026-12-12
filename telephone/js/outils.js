@@ -61,10 +61,24 @@ export function prisesConnues() {
     .map(([nom, ip, gen = "2", canal = "0"]) => ({ nom, ip, gen: gen === "1" ? 1 : 2, canal: parseInt(canal, 10) || 0 }));
 }
 
+export const AIDE = "Je sais lancer un minuteur, dire combien de temps il reste, prendre et relire des notes, allumer ou éteindre les prises, donner l'heure et la date, et faire oui ou non de la tête.";
+
+// Mots utiles d'un nom : « la lumière de l'établi » → lumiere, etabli
+const motsUtiles = (x) => sansAccents(x).replace(/’/g, "'").replace(/\b[ldjmts]'/g, " ")
+  .split(/[^a-z0-9]+/).filter((m) => m.length > 2 && !["les", "des", "une", "aux", "pour", "sur", "dans"].includes(m));
+
 function trouverPrise(nom) {
-  const n = sansAccents(nom || "");
-  const prises = prisesConnues();
-  return prises.find((p) => sansAccents(p.nom) === n) || prises.find((p) => sansAccents(p.nom).includes(n) || n.includes(sansAccents(p.nom))) || null;
+  const demande = motsUtiles(nom || "");
+  if (!demande.length) return null;
+  let meilleure = null, score = 0;
+  for (const p of prisesConnues()) {
+    const mots = motsUtiles(p.nom);
+    const communs = mots.filter((m) => demande.some((d) => d === m || (m.length > 4 && d.startsWith(m.slice(0, -1))))).length;
+    // Tous les mots de la prise doivent être cités, ou bien la demande tient entièrement dans le nom
+    const s = communs === mots.length ? communs + 1 : (communs === demande.length ? communs : 0);
+    if (s > score) { score = s; meilleure = p; }
+  }
+  return meilleure;
 }
 
 export class Outils {
@@ -102,35 +116,82 @@ export class Outils {
     }
   }
 
-  // Compréhension locale (sans clé ou sans réseau) : renvoie la phrase à dire, ou null
+  // Compréhension locale, gratuite et sans réseau : renvoie la phrase à dire, ou null
   async local(texte) {
-    const t = sansAccents(texte);
-    if (/(annule|arrete|stop).*(minuteur|chrono|compte a rebours)/.test(t)) {
-      const m = this.atelier.annuler("");
+    const t = sansAccents(texte).replace(/’/g, "'").replace(/[?!.,]/g, " ").replace(/\s+/g, " ").trim();
+    const a = this.atelier;
+
+    // Minuteurs
+    if (/(annule|arrete|stop|supprime).*(minuteur|chrono|compte a rebours)/.test(t)) {
+      const m = a.annuler("");
       return m ? `J'arrête le minuteur ${m.libelle}.` : "Il n'y a aucun minuteur en cours.";
+    }
+    if (/(combien de temps|il reste|reste.t.il|ou en est|ou en sont|quels? minuteurs?)/.test(t) && !lireDuree(t)) {
+      if (!a.minuteurs.length) return "Aucun minuteur en cours.";
+      return a.minuteurs.map((m) => `${m.libelle} : encore ${formaterDuree(a.restant(m))}`).join(". ") + ".";
     }
     if (/(minuteur|chrono|compte a rebours|previens.moi dans|rappelle.moi dans)/.test(t)) {
       const s = lireDuree(t);
       if (!s) return "Pour combien de temps ?";
-      const libre = texte.match(/pour (?:la |le |les |l')?([^\d]{3,30})$/i)?.[1]?.trim();
-      const m = this.atelier.lancer(s, libre ? libre[0].toUpperCase() + libre.slice(1) : "Minuteur");
+      const libre = texte.match(/pour (?:la |le |les |l')?([^\d]{3,30})$/i)?.[1]?.trim().replace(/[?!.]+$/, "");
+      const m = a.lancer(s, libre ? libre[0].toUpperCase() + libre.slice(1) : "Minuteur");
       return `C'est parti pour ${formaterDuree(m.total)}.`;
     }
-    const allume = t.match(/\b(allume|eteins|eteint|coupe|demarre|arrete)\b\s+(?:l'|la |le |les )?(.+)$/);
-    if (allume) {
-      const p = trouverPrise(allume[2]);
-      if (p) {
-        const on = /allume|demarre/.test(allume[1]);
-        const r = await this.liaison.shelly(p, on ? "on" : "off");
-        return r === "on" || r === "off" ? `${p.nom} ${r === "on" ? "allumé" : "éteint"}.` : `${p.nom} ne répond pas.`;
-      }
+
+    // Prises
+    const prises = prisesConnues();
+    const tout = /\b(tout|toutes les prises|tous les appareils)\b/.test(t);
+    const ordre = t.match(/\b(allume|rallume|eteins|eteint|coupe|demarre|lance|arrete)\b\s+(?:moi\s+)?(?:l'|la |le |les )?(.+)$/);
+    if (ordre && (tout || trouverPrise(ordre[2]))) {
+      const on = /allume|demarre|lance/.test(ordre[1]);
+      const cibles = tout ? prises : [trouverPrise(ordre[2])];
+      const r = await Promise.all(cibles.map((p) => this.liaison.shelly(p, on ? "on" : "off")));
+      if (tout) return r.every((x) => x === (on ? "on" : "off")) ? (on ? "Tout est allumé." : "Tout est éteint.") : "Certaines prises ne répondent pas.";
+      return r[0] === "on" || r[0] === "off" ? `${cibles[0].nom} ${r[0] === "on" ? "allumé" : "éteint"}.` : `${cibles[0].nom} ne répond pas.`;
     }
-    const note = texte.match(/^(?:note|notes|prends note|ajoute une note|retiens)\s*(?:que|:)?\s*(.{3,})$/i);
-    if (note) { this.atelier.noter(note[1]); return "C'est noté."; }
-    if (/quelle heure/.test(t)) {
-      const d = new Date();
-      return `Il est ${d.getHours()} heures ${String(d.getMinutes()).padStart(2, "0")}.`;
+    const etat = t.match(/(?:est.ce que |est.ce qu')?(?:l'|la |le |les )?(.+?) (?:est|sont)(?:.il|.elle)? (?:allume|eteint|en marche|branche)/);
+    if (etat && trouverPrise(etat[1])) {
+      const p = trouverPrise(etat[1]);
+      const r = await this.liaison.shelly(p, "etat");
+      return r === "on" ? `Oui, ${p.nom} est allumé.` : r === "off" ? `Non, ${p.nom} est éteint.` : `${p.nom} ne répond pas.`;
     }
+    if (/(quelles? prises|liste des prises|qu'est.ce que tu (peux )?commandes?)/.test(t))
+      return prises.length ? `Je commande : ${prises.map((p) => p.nom).join(", ")}.` : "Aucune prise n'est déclarée dans mes réglages.";
+
+    // Notes
+    if (/(lis|relis|quelles sont|qu'est.ce que j'ai note|dernieres? notes?|mes notes)/.test(t) && /note/.test(t)) {
+      const n = a.notes.slice(-3).map((x) => x.texte);
+      return n.length ? `Tes dernières notes : ${n.join(". ")}.` : "Tu n'as aucune note.";
+    }
+    if (/(efface|supprime|oublie) (la |ta |ma )?(derniere )?note/.test(t)) {
+      if (!a.notes.length) return "Il n'y a aucune note.";
+      a.effacerNote(a.notes.length - 1); return "J'ai effacé la dernière note.";
+    }
+    const note = texte.match(/^(?:note|notes|prends note|ajoute une note|retiens|n'oublie pas)\s*(?:que|:|de)?\s*(.{3,})$/i);
+    if (note) { a.noter(note[1]); return "C'est noté."; }
+
+    // Heure et date
+    const d = new Date();
+    if (/quelle heure|l'heure/.test(t)) return `Il est ${d.getHours()} heures ${String(d.getMinutes()).padStart(2, "0")}.`;
+    if (/quel jour|on est le combien|quelle date/.test(t))
+      return `Nous sommes ${d.toLocaleDateString("fr-FR", { weekday: "long", day: "numeric", month: "long" })}.`;
+
+    // Gestes et expressions
+    const geste = [[/(fais|dis) oui|hoche/, "oui", "Oui !"], [/(fais|dis) non|secoue/, "non", "Non !"],
+      [/regarde (a |vers la )?gauche/, "gauche", ""], [/regarde (a |vers la )?droite/, "droite", ""],
+      [/regarde (en )?haut|leve la tete/, "haut", ""], [/regarde (en )?bas|baisse la tete/, "bas", ""]]
+      .find(([re]) => re.test(t));
+    if (geste) { this.tete.faireGeste(geste[1]); return geste[2] || "Voilà."; }
+
+    // Politesse et présentation
+    if (/^(bonjour|salut|coucou|hello|bonsoir|hey)\b/.test(t)) { this.yeux.changerHumeur("content"); return d.getHours() >= 18 ? "Bonsoir ! Je suis là." : "Bonjour ! Je suis là."; }
+    if (/\bmerci\b/.test(t)) { this.yeux.changerHumeur("content"); return "Avec plaisir."; }
+    if (/(ca va|comment vas.tu|tu vas bien)/.test(t)) { this.yeux.changerHumeur("content"); return "Très bien, merci. Les servos sont au chaud et l'atelier est calme."; }
+    if (/(qui es.tu|tu es qui|comment tu t'appelles|presente.toi)/.test(t))
+      return "Je suis OSCAR, ton compagnon d'atelier. Je surveille les minuteurs, je retiens tes notes et je commande les prises.";
+    if (/(bravo|bien joue|t'es (trop )?fort|gentil)/.test(t)) { this.yeux.changerHumeur("content"); this.tete.faireGeste("oui"); return "Merci !"; }
+    if (/(au revoir|a plus|bonne nuit|a demain|tais.toi|chut)/.test(t)) { this.yeux.changerHumeur("content"); return "À plus tard."; }
+    if (/(qu'est.ce que tu sais faire|que sais.tu faire|aide.moi|\baide\b|tu sers a quoi)/.test(t)) return AIDE;
     return null;
   }
 }

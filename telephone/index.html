@@ -70,8 +70,9 @@
     <ul id="listeMinuteurs" class="liste"></ul>
     <ul id="listeNotes" class="liste"></ul>
 
-    <h3>Voix et intelligence (Gemini Live)</h3>
-    <label>Clé API Gemini <input id="cleGemini" type="password" autocomplete="off" placeholder="AIza…"></label>
+    <h3>Voix et intelligence</h3>
+    <p class="aide">Sans clé, OSCAR fonctionne gratuitement et comprend les demandes courantes : minuteurs, notes, prises, heure, gestes. Une clé Gemini, facultative, lui permet de converser librement.</p>
+    <label>Clé Gemini (facultative) <input id="cleGemini" type="password" autocomplete="off" placeholder="AIza…"></label>
     <label>Modèle <input id="modeleGemini" type="text" autocomplete="off"></label>
     <label>Voix de Gemini <select id="voixGemini">
       <option>Charon</option><option>Puck</option><option>Fenrir</option><option>Orus</option>
@@ -79,7 +80,7 @@
     </select></label>
     <label>Silence avant de refermer le micro (s) <input id="silenceFinConversation" type="range" min="5" max="40" step="1"></label>
     <label>Mot d'éveil <input id="motEveil" type="text"></label>
-    <label>Voix de secours, sans Gemini <select id="voix"></select></label>
+    <label>Voix d’OSCAR sans Gemini <select id="voix"></select></label>
     <label>Débit de la voix de secours <input id="debitVoix" type="range" min="0.7" max="1.5" step="0.05"></label>
 
     <h3>Prises Shelly</h3>
