@@ -42,6 +42,7 @@ export class Eveil {
   constructor() {
     this.onNom = () => {};           // « Oscar » entendu
     this.onEtat = () => {};          // (etat, détail) : chargement | guette | erreur
+    this.onNiveau = () => {};        // niveau sonore efficace (0 à 1) de chaque bloc, pour sens.js
     this.pret = false;
     this.actif = false;
     this.dernier = 0;
@@ -89,6 +90,10 @@ export class Eveil {
       this.noeud = this.ctx.createScriptProcessor(4096, 1, 1);
       this.noeud.onaudioprocess = (e) => {
         if (!this.actif || !this.rec) return;
+        const d = e.inputBuffer.getChannelData(0);
+        let s = 0;
+        for (let i = 0; i < d.length; i++) s += d[i] * d[i];
+        this.onNiveau(Math.sqrt(s / d.length));
         try { this.rec.acceptWaveform(e.inputBuffer); } catch (err) { console.warn(err); }
       };
       this.source.connect(this.noeud);

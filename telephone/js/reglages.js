@@ -19,6 +19,8 @@ const DEFAUTS = {
   inverserRotation: false,
   inverserInclinaison: false,
   inverserRegard: false,         // si les yeux regardent du mauvais côté
+  reagirSons: true,              // sursaut aux bruits soudains, flamme agitée dans le bruit
+  reagirLumiere: true,           // ébloui quand la lumière s'allume, lampe plus vive dans la pénombre
   gainSuivi: 0.9,                // réactivité de la tête (0,3 à 2)
   rotationMax: 100,              // amplitude utilisée par le suivi (deg)
   inclinaisonMin: -45,

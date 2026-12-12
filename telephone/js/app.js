@@ -10,9 +10,11 @@ import { Voix } from "./voix.js";
 import { Eveil } from "./eveil.js";
 import { Outils, prisesConnues } from "./outils.js";
 import { Gemini } from "./gemini.js";
+import { Sens } from "./sens.js";
 
 const $ = (id) => document.getElementById(id);
 const yeux = new Yeux($("visage"));
+const sens = new Sens(yeux);
 yeux.changerHumeur("endormi");
 
 let liaison, tete, atelier, voix, outils, gemini, suivi;
@@ -34,6 +36,7 @@ $("boutonDemarrer").addEventListener("click", async () => {
     if (eveil.disponible) {
       voix.eveil = eveil;
       eveil.onNom = () => voix.ecouterMaintenant();
+      eveil.onNiveau = (rms) => sens.son(rms);
       eveil.onEtat = (etat, detail) => {
         if (etat === "guette") micro("guette");
         else if (etat === "chargement") micro("demarrage", detail);
@@ -58,6 +61,7 @@ $("boutonDemarrer").addEventListener("click", async () => {
 
     suivi = new Suivi($("camera"));
     suivi.onVisage = (v) => tete.visage(v);
+    suivi.onLumiere = (l) => sens.lumiere(l);
     suivi.demarrer().catch((e) => { console.warn(e); sousTitre("Caméra indisponible : " + e.message); });
 
     if (voix.disponible) voix.demarrer();
@@ -297,7 +301,7 @@ document.addEventListener("keydown", (e) => { if (e.key === "r" && !dlg.open && 
 
 const CHAMPS = ["cleGemini", "modeleGemini", "voixGemini", "silenceFinConversation", "prises", "wifiReseau", "wifiMotDePasse",
   "modeEcoute", "patience", "motEveil", "voix", "debitVoix", "masqueHaut", "masqueBas", "afficherMasque",
-  "inverserRegard", "gainSuivi", "rotationMax", "inverserRotation", "inverserInclinaison"];
+  "inverserRegard", "reagirSons", "reagirLumiere", "gainSuivi", "rotationMax", "inverserRotation", "inverserInclinaison"];
 
 function ouvrirReglages() {
   const choixVoix = $("voix");

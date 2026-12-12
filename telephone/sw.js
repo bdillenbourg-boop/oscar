@@ -1,8 +1,8 @@
 // OSCAR · cache de l'application pour qu'elle s'ouvre sans réseau.
-const VERSION = "oscar-v0.12";
+const VERSION = "oscar-v0.13";
 const FICHIERS = ["./", "index.html", "style.css", "manifest.webmanifest",
   "js/app.js", "js/reglages.js", "js/yeux.js", "js/suivi.js", "js/liaison.js",
-  "js/tete.js", "js/atelier.js", "js/voix.js", "js/gemini.js", "js/outils.js"];
+  "js/tete.js", "js/atelier.js", "js/voix.js", "js/gemini.js", "js/outils.js", "js/eveil.js", "js/sens.js"];
 
 // La nouvelle version prend la main tout de suite, sans attendre la fermeture de l'appli
 self.addEventListener("install", (e) => { self.skipWaiting(); e.waitUntil(caches.open(VERSION).then((c) => c.addAll(FICHIERS.map((f) => new Request(f, { cache: "reload" }))))); });

@@ -10,6 +10,8 @@ export class Suivi {
     this.detecteur = null;
     this.actif = false;
     this.onVisage = () => {};   // ({present, x, y, taille}) environ 15 fois par seconde
+    this.onLumiere = () => {};  // luminosité moyenne de l'image (0 à 1), environ 2 fois par seconde
+    this.image = 0;
     this.dernierTemps = -1;
   }
 
@@ -39,12 +41,24 @@ export class Suivi {
     this.video.srcObject?.getTracks().forEach((p) => p.stop());
   }
 
+  // Image réduite à 32 × 24 points : assez pour une moyenne, rien d'exploitable au-delà
+  mesurerLumiere() {
+    const c = this.vignette ||= Object.assign(document.createElement("canvas"), { width: 32, height: 24 });
+    const ctx = this.ctxVignette ||= c.getContext("2d", { willReadFrequently: true });
+    ctx.drawImage(this.video, 0, 0, 32, 24);
+    const p = ctx.getImageData(0, 0, 32, 24).data;
+    let s = 0;
+    for (let i = 0; i < p.length; i += 4) s += 0.2126 * p[i] + 0.7152 * p[i + 1] + 0.0722 * p[i + 2];
+    this.onLumiere(s / (p.length / 4) / 255);
+  }
+
   boucle() {
     if (!this.actif) return;
     setTimeout(() => this.boucle(), 66);  // ≈ 15 images par seconde : suffisant et économe
     const v = this.video;
     if (v.readyState < 2 || v.currentTime === this.dernierTemps) return;
     this.dernierTemps = v.currentTime;
+    if (++this.image % 7 === 0) this.mesurerLumiere();
     const res = this.detecteur.detectForVideo(v, performance.now());
     if (!res.detections.length) { this.onVisage({ present: false }); return; }
 
