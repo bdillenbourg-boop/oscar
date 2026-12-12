@@ -50,7 +50,7 @@ $("boutonDemarrer").addEventListener("click", async () => {
     suivi.demarrer().catch((e) => { console.warn(e); sousTitre("Caméra indisponible : " + e.message); });
 
     if (voix.disponible) voix.demarrer();
-    else sousTitre("Reconnaissance vocale indisponible : utilise Chrome sur Android.");
+    else { micro("erreur", "Reconnaissance vocale indisponible : ouvre OSCAR dans Chrome"); }
     setTimeout(() => dire("Bonjour ! Je suis prêt."), 600);
   } catch (e) {
     console.error(e);
@@ -114,7 +114,23 @@ function brancher() {
     yeux.changerHumeur(oui ? "ecoute" : "neutre");
     if (oui) yeux.cligner();
   };
-  voix.onEntendu = (t) => { $("entendu").textContent = `Entendu : « ${t} »`; };
+  voix.onEntendu = (t) => {
+    $("entendu").textContent = `Entendu : « ${t} »`;
+    micro("ecoute", `« ${t} »`);
+    clearTimeout(minuterieMicro);
+    minuterieMicro = setTimeout(() => micro(voix.rec ? "ecoute" : "pause"), 4000);
+  };
+  voix.onEtat = (etat, detail) => {
+    if (etat === "erreur") return micro("erreur", "Micro : " + detail);
+    // Chrome relance l'écoute toutes les quelques secondes : on n'affiche la pause que si elle dure
+    if (etat === "pause") return setTimeout(() => {
+      if (voix.parle || voix.suspendu) return;
+      // Écoute demandée mais Chrome ne l'a pas encore confirmée : on le dit, c'est utile au diagnostic
+      if (voix.rec) { if (!voix.enCours) micro("demarrage"); } else micro("pause");
+    }, 1500);
+    if (Date.now() < affichageMicroJusqua) return $("pastilleMicro").className = "pastille " + etat;
+    micro(etat);
+  };
   voix.onParle = (oui) => { yeux.parle = oui; };
 
   gemini.onParle = (oui) => { yeux.parle = oui; if (oui && yeux.humeur === "concentre") yeux.changerHumeur("neutre"); };
@@ -130,6 +146,7 @@ function brancher() {
   gemini.onFinConversation = () => { yeux.changerHumeur("neutre"); voix.reprendre(); };
   gemini.onErreur = (m) => sousTitre(`Gemini : ${m}`);
   voix.onDemande = (texte) => traiterDemande(texte);
+  outils.ouvrirGemini = ouvrirGemini;
 
   tete.onReveil = () => { yeux.changerHumeur("content"); setTimeout(() => yeux.changerHumeur("neutre"), 1500); };
   tete.onEndormi = () => sousTitre("");
@@ -191,6 +208,27 @@ async function dire(texte) {
   minuterieSousTitre = setTimeout(() => sousTitre(""), 2500);
 }
 
+// « Oscar, ouvre Gemini » : l'application Gemini du téléphone prend le relais pour converser.
+// Chrome n'ouvre une autre application que sur un geste : on essaie directement, et l'on affiche
+// un grand bouton pendant 20 secondes au cas où l'ouverture aurait été bloquée.
+let minuterieGemini;
+function ouvrirGemini() {
+  const bouton = $("boutonGemini");
+  bouton.hidden = false;
+  clearTimeout(minuterieGemini);
+  minuterieGemini = setTimeout(() => { bouton.hidden = true; }, 20000);
+  setTimeout(() => { try { location.href = bouton.href; } catch (e) { console.warn(e); } }, 900);
+}
+document.addEventListener("visibilitychange", () => { if (document.hidden) $("boutonGemini").hidden = true; });
+
+// Témoin du micro, à côté du statut : écoute (vert), parle (doré), pause (gris), erreur (rouge)
+let minuterieMicro, affichageMicroJusqua = 0;
+function micro(etat, texte) {
+  const libelles = { ecoute: "J'écoute", parle: "Je parle", demarrage: "Micro en démarrage…", pause: "Micro en pause", erreur: "Micro coupé" };
+  $("pastilleMicro").className = "pastille " + (etat === "erreur" ? "" : etat);
+  $("texteMicro").textContent = texte || libelles[etat] || "";
+  affichageMicroJusqua = texte ? Date.now() + 4000 : 0;
+}
 function statut(t) { $("texteStatut").textContent = t; }
 let minuterieSousTitre;
 function sousTitre(t) {

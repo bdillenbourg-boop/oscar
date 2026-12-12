@@ -1,5 +1,5 @@
 // OSCAR · cache de l'application pour qu'elle s'ouvre sans réseau.
-const VERSION = "oscar-v0.3";
+const VERSION = "oscar-v0.5";
 const FICHIERS = ["./", "index.html", "style.css", "manifest.webmanifest",
   "js/app.js", "js/reglages.js", "js/yeux.js", "js/suivi.js", "js/liaison.js",
   "js/tete.js", "js/atelier.js", "js/voix.js", "js/gemini.js", "js/outils.js"];

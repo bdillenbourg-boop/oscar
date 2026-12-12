@@ -61,7 +61,7 @@ export function prisesConnues() {
     .map(([nom, ip, gen = "2", canal = "0"]) => ({ nom, ip, gen: gen === "1" ? 1 : 2, canal: parseInt(canal, 10) || 0 }));
 }
 
-export const AIDE = "Je sais lancer un minuteur, dire combien de temps il reste, prendre et relire des notes, allumer ou éteindre les prises, donner l'heure et la date, et faire oui ou non de la tête.";
+export const AIDE = "Je sais lancer un minuteur, dire combien de temps il reste, prendre et relire des notes, allumer ou éteindre les prises, donner l'heure et la date, et faire oui ou non de la tête. Pour discuter librement, dis : ouvre Gemini.";
 
 // Mots utiles d'un nom : « la lumière de l'établi » → lumiere, etabli
 const motsUtiles = (x) => sansAccents(x).replace(/’/g, "'").replace(/\b[ldjmts]'/g, " ")
@@ -182,6 +182,12 @@ export class Outils {
       [/regarde (en )?haut|leve la tete/, "haut", ""], [/regarde (en )?bas|baisse la tete/, "bas", ""]]
       .find(([re]) => re.test(t));
     if (geste) { this.tete.faireGeste(geste[1]); return geste[2] || "Voilà."; }
+
+    // Conversation libre : on passe la main à l'application Gemini du téléphone (gratuite)
+    if (/(ouvre|lance|demarre|appelle|passe.moi|je veux parler a) (l'appli |l'application )?(gemini|gemma|jemini)/.test(t)) {
+      this.ouvrirGemini?.();
+      return "J'ouvre Gemini.";
+    }
 
     // Politesse et présentation
     if (/^(bonjour|salut|coucou|hello|bonsoir|hey)\b/.test(t)) { this.yeux.changerHumeur("content"); return d.getHours() >= 18 ? "Bonsoir ! Je suis là." : "Bonjour ! Je suis là."; }

@@ -62,6 +62,7 @@ const dialogue = [
   ["bonjour", /^Bon(jour|soir) !/],
   ["qu'est-ce que tu sais faire ?", /^Je sais lancer un minuteur/],
   ["quelles prises tu commandes ?", "Je commande : Aspirateur, Lumière établi."],
+  ["ouvre Gemini", "J'ouvre Gemini."],
   ["raconte-moi une blague", null],
 ];
 for (const [phrase, attendu] of dialogue) {
@@ -70,6 +71,18 @@ for (const [phrase, attendu] of dialogue) {
 }
 assert.deepEqual(gestes, ["oui"]);
 assert.ok(ordres.includes("Lumière établi off"));
+
+// Mot d'éveil : variantes de transcription
+const { Voix } = await import("../telephone/js/voix.js");
+const v = new Voix();
+const recu = [];
+v.onDemande = (t) => recu.push(t);
+v.onEcoute = (oui) => oui && recu.push("(écoute)");
+for (const p of ["Oscar, mets un minuteur de 5 minutes", "oskar quelle heure est-il", "aussi car allume l'aspirateur",
+  "Oscar", "il fait beau aujourd'hui", "Pascal est passé"]) v.phrase(p);
+assert.deepEqual(recu.slice(0, 4), ["mets un minuteur de 5 minutes", "quelle heure est-il", "allume l'aspirateur", "(écoute)"]);
+assert.equal(recu.length, 5);   // la phrase suivant « Oscar » seul lui est adressée, « Pascal » ne réveille pas
+assert.equal(recu[4], "il fait beau aujourd'hui");
 
 console.log("Tests téléphone : tout est conforme.");
 process.exit(0);

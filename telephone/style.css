@@ -61,3 +61,10 @@ dialog footer { display: flex; justify-content: space-between; align-items: cent
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
 dialog textarea { padding: 8px 10px; font: 15px/1.4 ui-monospace, monospace; resize: vertical; }
 .aide { font-size: .85em; opacity: .75; margin: .2em 0 .6em; line-height: 1.35; }
+.pastille.ecoute { background: var(--menthe); animation: battement 2s ease-in-out infinite; }
+.pastille.parle { background: #9C7A3C; }
+.pastille.pause { background: #777; }
+#texteMicro { max-width: 46vw; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+@keyframes battement { 50% { opacity: .35; } }
+.pastille.demarrage { background: #B26A00; }
+#boutonGemini { position: fixed; left: 50%; bottom: 40px; transform: translateX(-50%); padding: 14px 28px; border: 1px solid #9C7A3C; border-radius: 8px; background: #1A1A1A; color: #fff; text-decoration: none; font-size: 18px; z-index: 5; }
