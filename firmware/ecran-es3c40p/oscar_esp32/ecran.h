@@ -69,8 +69,124 @@ struct EtatEcran {
   MinuteurAffiche minuteurs[NB_MINUTEURS];
 };
 
+// ── Page de réglage des servos (appui long sur le bandeau de l'écran principal) ──
+enum class Action : uint8_t { Rien, OngletInclinaison, OngletRotation, Fermer, Moins10, Moins1, Plus1, Plus10,
+                              Couple, Origine, Sens, ButeeBasse, ButeeHaute, Tester };
+
+struct Bouton { int16_t x, y, w, h; Action action; };
+
+// Ce que la page affiche ; rempli par oscar.cpp
+struct VueReglage {
+  bool inclinaison = true;      // onglet choisi
+  bool present = false;         // le servo répond
+  float angle = 0;              // angle mesuré, par rapport à l'origine (deg)
+  float cible = 0;
+  int32_t pas = 0;              // position brute (0 à 4095)
+  int centre = 2048;            // origine, en pas
+  int sens = 1;
+  float mini = 0, maxi = 0;     // butées (deg)
+  bool couple = true;
+  bool test = false;            // essai des butées en cours
+  char message[64] = "";
+};
+
+struct Appui { bool nouveau = false; bool long_ = false; int32_t x = 0, y = 0; };
+
 class Ecran {
  public:
+  // Boutons de la page de réglage (écran 480 × 320 en paysage)
+  static constexpr Bouton BOUTONS[] = {
+    {150, 6, 116, 32, Action::OngletInclinaison}, {272, 6, 100, 32, Action::OngletRotation}, {384, 6, 88, 32, Action::Fermer},
+    {10, 142, 110, 50, Action::Moins10}, {128, 142, 110, 50, Action::Moins1}, {246, 142, 110, 50, Action::Plus1}, {364, 142, 106, 50, Action::Plus10},
+    {10, 200, 148, 52, Action::Couple}, {166, 200, 148, 52, Action::Origine}, {322, 200, 148, 52, Action::Sens},
+    {10, 260, 148, 52, Action::ButeeBasse}, {166, 260, 148, 52, Action::ButeeHaute}, {322, 260, 148, 52, Action::Tester},
+  };
+
+  static Action actionA(int32_t x, int32_t y) {
+    for (auto& b : BOUTONS) if (x >= b.x && x < b.x + b.w && y >= b.y && y < b.y + b.h) return b.action;
+    return Action::Rien;
+  }
+
+  // Lit le tactile : « nouveau » au moment où le doigt se pose, « long_ » une fois après 2 s d'appui.
+  Appui lireAppui() {
+    Appui a;
+    int32_t x, y;
+    if (!lcd_.getTouch(&x, &y)) { appuye_ = false; return a; }
+    a.x = x; a.y = y;
+    if (!appuye_) { appuye_ = true; debutAppui_ = millis(); longSignale_ = false; a.nouveau = true; }
+    else if (!longSignale_ && millis() - debutAppui_ > 2000) { longSignale_ = true; a.long_ = true; }
+    return a;
+  }
+
+  // Minuteur affiché à la hauteur y, ou 0
+  static long minuteurA(const EtatEcran& e, int32_t y) {
+    for (int i = 0; i < EtatEcran::NB_MINUTEURS; ++i) {
+      int y0 = Y_MINUTEURS + i * H_CARTE;
+      if (e.minuteurs[i].actif && y >= y0 && y < y0 + H_CARTE - 6) return e.minuteurs[i].id;
+    }
+    return 0;
+  }
+
+  void dessinerReglage(const VueReglage& v) {
+    if (!pret_) return;
+    auto& t = toile_;
+    const int W = t.width();
+    t.fillScreen(teinte::FOND);
+    t.setFont(&fonts::efontJA_24);
+    t.setTextDatum(textdatum_t::middle_left);
+    t.setTextColor(teinte::OR);
+    t.drawString("Réglage", 12, 22);
+    for (auto& b : BOUTONS) {
+      const char* txt = ""; bool actif = false; bool fort = false;
+      char tmp[24];
+      switch (b.action) {
+        case Action::OngletInclinaison: txt = "Inclinaison"; actif = v.inclinaison; break;
+        case Action::OngletRotation: txt = "Rotation"; actif = !v.inclinaison; break;
+        case Action::Fermer: txt = "Fermer"; break;
+        case Action::Moins10: txt = "-10°"; break;
+        case Action::Moins1: txt = "-1°"; break;
+        case Action::Plus1: txt = "+1°"; break;
+        case Action::Plus10: txt = "+10°"; break;
+        case Action::Couple: txt = v.couple ? "Relâcher" : "Bloquer"; actif = !v.couple; break;
+        case Action::Origine: txt = "Origine ici"; fort = true; break;
+        case Action::Sens: txt = "Inverser sens"; break;
+        case Action::ButeeBasse: snprintf(tmp, sizeof tmp, "Butée basse"); txt = tmp; break;
+        case Action::ButeeHaute: txt = "Butée haute"; break;
+        case Action::Tester: txt = v.test ? "Arrêter" : "Tester"; actif = v.test; break;
+        default: break;
+      }
+      uint32_t fond = actif ? teinte::OR : (fort ? 0x2C4A40 : teinte::CARTE);
+      t.fillRoundRect(b.x, b.y, b.w, b.h, 8, fond);
+      t.drawRoundRect(b.x, b.y, b.w, b.h, 8, teinte::TRAIT);
+      t.setFont(b.h < 40 ? &fonts::efontJA_16 : &fonts::efontJA_16);
+      t.setTextDatum(textdatum_t::middle_center);
+      t.setTextColor(actif ? teinte::FOND : teinte::TEXTE);
+      t.drawString(txt, b.x + b.w / 2, b.y + b.h / 2);
+    }
+    t.drawFastHLine(0, 44, W, teinte::OR);
+
+    // Angle mesuré, en grand
+    char b[48];
+    t.setTextDatum(textdatum_t::middle_left);
+    t.setFont(&fonts::efontJA_24);
+    t.setTextSize(2);
+    t.setTextColor(v.present ? teinte::MENTHE : teinte::CRITIQUE);
+    if (v.present) snprintf(b, sizeof b, "%+.1f°", v.angle); else snprintf(b, sizeof b, "absent");
+    t.drawString(b, 12, 84);
+    t.setTextSize(1);
+
+    // Détails
+    t.setFont(&fonts::efontJA_16);
+    t.setTextColor(teinte::DISCRET);
+    t.setTextDatum(textdatum_t::top_left);
+    snprintf(b, sizeof b, "Position %ld pas · origine %d", (long)v.pas, v.centre); t.drawString(b, 230, 54);
+    snprintf(b, sizeof b, "Butées %+.0f° à %+.0f°", v.mini, v.maxi);              t.drawString(b, 230, 74);
+    snprintf(b, sizeof b, "Sens %s · couple %s", v.sens > 0 ? "normal" : "inversé", v.couple ? "actif" : "relâché");
+    t.drawString(b, 230, 94);
+    t.setTextColor(teinte::OR_CLAIR);
+    t.drawString(v.message, 12, 118);
+    t.pushSprite(&lcd_, 0, 0);
+  }
   void begin() {
     lcd_.init();
     lcd_.setRotation(ECRAN_ROTATION);
@@ -79,19 +195,6 @@ class Ecran {
     toile_.setColorDepth(16);
     pret_ = toile_.createSprite(lcd_.width(), lcd_.height()) != nullptr;
     if (!pret_) lcd_.fillScreen(teinte::FOND);
-  }
-
-  // Renvoie l'id du minuteur touché, ou 0.
-  long toucher(const EtatEcran& e) {
-    int32_t x, y;
-    if (!lcd_.getTouch(&x, &y)) { appuye_ = false; return 0; }
-    if (appuye_) return 0;  // un seul événement par appui
-    appuye_ = true;
-    for (int i = 0; i < EtatEcran::NB_MINUTEURS; ++i) {
-      int y0 = Y_MINUTEURS + i * H_CARTE;
-      if (e.minuteurs[i].actif && y >= y0 && y < y0 + H_CARTE - 6) return e.minuteurs[i].id;
-    }
-    return 0;
   }
 
   void dessiner(const EtatEcran& e) {
@@ -155,7 +258,8 @@ class Ecran {
   static const int Y_MINUTEURS = 54, H_CARTE = 60;
   LGFX_ES3C40P lcd_;
   LGFX_Sprite toile_{&lcd_};
-  bool pret_ = false, appuye_ = false;
+  bool pret_ = false, appuye_ = false, longSignale_ = false;
+  uint32_t debutAppui_ = 0;
 
   static std::string heure(bool secondes) {
     time_t n = time(nullptr); struct tm l; localtime_r(&n, &l);

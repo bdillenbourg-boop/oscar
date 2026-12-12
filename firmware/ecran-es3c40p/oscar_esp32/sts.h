@@ -98,6 +98,18 @@ class Bus {
     return ecrireOctet(nouveau, REG_VERROU, 1);
   }
 
+  // Recentrage : la position actuelle devient 2048, le milieu de la course du servo.
+  // Le servo enregistre le décalage dans sa mémoire permanente (EEPROM).
+  bool recentrer(uint8_t id) {
+    if (!ecrireOctet(id, REG_VERROU, 0)) return false;
+    bool ok = ecrireOctet(id, REG_COUPLE, 128);
+    delay(50);
+    ecrireOctet(id, REG_VERROU, 1);
+    return ok;
+  }
+
+  bool lireOctet(uint8_t id, uint8_t reg, uint8_t& v) { return lire(id, reg, &v, 1); }
+
   bool lirePosition(uint8_t id, int32_t& pos) {
     uint8_t d[2]; if (!lire(id, REG_POSITION, d, 2)) return false;
     pos = decoderPosition(d[0] | (d[1] << 8)); return true;

@@ -40,6 +40,77 @@ static float rotationMesuree = 0, inclinMesuree = 0;
 static void notifier(const char* txt);
 static void allerAuRepos();
 
+// ── Réglage des servos : origine, sens et butées, modifiables sur l'écran ───
+// Les valeurs de config.h servent de réglages d'usine ; celles de l'écran sont
+// gardées dans la mémoire permanente de l'ESP32 (espace « servos »).
+struct Axe { uint8_t id; int centre; int sens; float mini, maxi; const char* cle; };
+static Axe axes[2] = {
+  {SERVO_ID_ROTATION, ROTATION_CENTRE, ROTATION_SENS, ROTATION_MIN_DEG, ROTATION_MAX_DEG, "rot"},
+  {SERVO_ID_INCLINAISON, INCLINAISON_CENTRE, INCLINAISON_SENS, INCLINAISON_MIN_DEG, INCLINAISON_MAX_DEG, "inc"},
+};
+static Axe& axeRotation = axes[0];
+static Axe& axeInclinaison = axes[1];
+
+static void chargerAxes() {
+  Preferences p; p.begin("servos", true);
+  for (auto& a : axes) {
+    String k = a.cle;
+    a.centre = p.getInt((k + "_c").c_str(), a.centre);
+    a.sens = p.getInt((k + "_s").c_str(), a.sens) >= 0 ? 1 : -1;
+    a.mini = p.getFloat((k + "_min").c_str(), a.mini);
+    a.maxi = p.getFloat((k + "_max").c_str(), a.maxi);
+  }
+  p.end();
+}
+
+static void sauverAxe(const Axe& a) {
+  Preferences p; p.begin("servos", false);
+  String k = a.cle;
+  p.putInt((k + "_c").c_str(), a.centre);
+  p.putInt((k + "_s").c_str(), a.sens);
+  p.putFloat((k + "_min").c_str(), a.mini);
+  p.putFloat((k + "_max").c_str(), a.maxi);
+  p.end();
+}
+
+static void reglagesUsine() {
+  Preferences p; p.begin("servos", false); p.clear(); p.end();
+  axes[0] = {SERVO_ID_ROTATION, ROTATION_CENTRE, ROTATION_SENS, ROTATION_MIN_DEG, ROTATION_MAX_DEG, "rot"};
+  axes[1] = {SERVO_ID_INCLINAISON, INCLINAISON_CENTRE, INCLINAISON_SENS, INCLINAISON_MIN_DEG, INCLINAISON_MAX_DEG, "inc"};
+}
+
+static int versPas(const Axe& a, float deg) {
+  int p = protocole::degresVersPas(deg, a.mini, a.maxi, a.centre, a.sens);
+  return constrain(p, 0, 4095);   // jamais au-delà d'un tour : la tête ne peut pas s'enrouler
+}
+static float versDegres(const Axe& a, int32_t pas) {
+  int32_t d = pas - a.centre;
+  while (d >= 2048) d -= 4096;
+  while (d < -2048) d += 4096;
+  return protocole::pasVersDegres(a.centre + d, a.centre, a.sens);
+}
+
+// Origine : le servo est recentré (position actuelle = 2048), puis l'ESP32 note 2048 comme origine.
+static bool fixerOrigine(Axe& a) {
+  bool coupleAvant = coupleActif;
+  if (!bus.recentrer(a.id)) return false;
+  delay(100);
+  int32_t p = -1;
+  if (!bus.lirePosition(a.id, p)) return false;
+  Serial.printf("Recentrage du servo %d : position lue %ld (attendu 2048)\n", a.id, (long)p);
+  a.centre = 2048;
+  sauverAxe(a);
+  if (&a == &axeRotation) cibleRotation = 0; else cibleInclin = 0;
+  if (coupleAvant) aEnvoyer = true;
+  return true;
+}
+
+// Page de réglage affichée sur l'écran (les ordres du téléphone sont alors ignorés)
+static bool modeReglage = false;
+static VueReglage vue;
+static uint8_t etapeTest = 0;
+static uint32_t debutEtapeMs = 0;
+
 // ── Bluetooth ───────────────────────────────────────────────────────────────
 class RappelsServeur : public NimBLEServerCallbacks {
   void onConnect(NimBLEServer* s, NimBLEConnInfo& info) override {
@@ -141,8 +212,8 @@ static void tacheShelly(void*) {
 
 // ── Servos ──────────────────────────────────────────────────────────────────
 static void envoyerCible() {
-  int pR = protocole::degresVersPas(cibleRotation, ROTATION_MIN_DEG, ROTATION_MAX_DEG, ROTATION_CENTRE, ROTATION_SENS);
-  int pI = protocole::degresVersPas(cibleInclin, INCLINAISON_MIN_DEG, INCLINAISON_MAX_DEG, INCLINAISON_CENTRE, INCLINAISON_SENS);
+  int pR = versPas(axeRotation, cibleRotation);
+  int pI = versPas(axeInclinaison, cibleInclin);
   uint16_t v = (uint16_t)constrain(VITESSE_MAX_PAS_S * vitessePct / 100.0f, 40.0f, (float)VITESSE_MAX_PAS_S);
   bus.positions2(SERVO_ID_ROTATION, pR, SERVO_ID_INCLINAISON, pI, v, ACCELERATION);
 }
@@ -163,8 +234,8 @@ static void allerAuRepos() {
 // Lecture de l'état réel et sécurité thermique, deux fois par seconde.
 static void surveiller() {
   int32_t p;
-  if (bus.lirePosition(SERVO_ID_ROTATION, p)) rotationMesuree = protocole::pasVersDegres(p, ROTATION_CENTRE, ROTATION_SENS);
-  if (bus.lirePosition(SERVO_ID_INCLINAISON, p)) inclinMesuree = protocole::pasVersDegres(p, INCLINAISON_CENTRE, INCLINAISON_SENS);
+  if (bus.lirePosition(SERVO_ID_ROTATION, p)) rotationMesuree = versDegres(axeRotation, p);
+  if (bus.lirePosition(SERVO_ID_INCLINAISON, p)) inclinMesuree = versDegres(axeInclinaison, p);
   float v1 = 0, v2 = 0; int t1 = 0, t2 = 0;
   bool ok1 = bus.lireTensionTemp(SERVO_ID_ROTATION, v1, t1);
   bool ok2 = bus.lireTensionTemp(SERVO_ID_INCLINAISON, v2, t2);
@@ -194,10 +265,11 @@ static void traiter(const char* txt) {
   derniereCommandeMs = millis();
   switch (c.type) {
     case Type::Cible:
+      if (modeReglage) break;
       cibleRotation = c.a; cibleInclin = c.b; vitessePct = constrain(c.c, 1.0f, 100.0f);
       aEnvoyer = true; enRepos = false;
       break;
-    case Type::Repos: allerAuRepos(); break;
+    case Type::Repos: if (!modeReglage) allerAuRepos(); break;
     case Type::Couple:
       if (c.a > 0 && etat.temperature >= TEMPERATURE_MAX_C - 5) notifier("! temperature");
       else reglerCouple(c.a > 0);
@@ -246,6 +318,10 @@ static void traiter(const char* txt) {
 //   id 1 2          change l'identifiant du servo 1 en 2 (un seul servo branché !)
 //   calage          relâche les servos et affiche leurs positions brutes
 //   couple          remet les servos sous couple
+//   origine 2       la position actuelle du servo 2 devient son origine (enregistrée dans l'ESP32)
+//   position        positions brutes et en degrés
+//   incl -20        envoie l'inclinaison à −20° (rotation inchangée)
+//   usine           efface les réglages faits sur l'écran (retour à config.h)
 static void console() {
   static String ligne;
   while (Serial.available()) {
@@ -264,14 +340,161 @@ static void console() {
       int32_t r = 0, i = 0;
       bus.lirePosition(SERVO_ID_ROTATION, r); bus.lirePosition(SERVO_ID_INCLINAISON, i);
       Serial.printf("Positions brutes : rotation %ld, inclinaison %ld (à reporter dans config.h)\n", (long)r, (long)i);
+    } else if (ligne.startsWith("reg ")) {
+      // reg <id> <registre> : lit un octet d'un registre du servo (diagnostic)
+      int id = ligne.substring(4).toInt();
+      int reg = ligne.substring(ligne.lastIndexOf(' ') + 1).toInt();
+      uint8_t v = 0;
+      if (bus.lireOctet(id, reg, v)) Serial.printf("Servo %d, registre %d = %d\n", id, reg, v);
+      else Serial.println("Pas de réponse.");
     } else if (ligne == "couple") {
       reglerCouple(true);
       Serial.println("Servos sous couple.");
+    } else if (ligne.startsWith("origine ")) {
+      int id = ligne.substring(8).toInt();
+      Axe* a = id == axeRotation.id ? &axeRotation : id == axeInclinaison.id ? &axeInclinaison : nullptr;
+      if (!a) Serial.println("Usage : origine <identifiant>");
+      else if (!fixerOrigine(*a)) Serial.println("Échec : servo absent ?");
+    } else if (ligne == "usine") {
+      reglagesUsine();
+      Serial.println("Origines, sens et butées remis aux valeurs de config.h.");
+    } else if (ligne == "position") {
+      int32_t r = 0, i = 0;
+      bool okR = bus.lirePosition(SERVO_ID_ROTATION, r), okI = bus.lirePosition(SERVO_ID_INCLINAISON, i);
+      if (okR) Serial.printf("Rotation : %ld pas, %.1f°\n", (long)r, versDegres(axeRotation, r));
+      else Serial.println("Rotation : servo absent");
+      if (okI) Serial.printf("Inclinaison : %ld pas, %.1f°\n", (long)i, versDegres(axeInclinaison, i));
+      else Serial.println("Inclinaison : servo absent");
+    } else if (ligne.startsWith("incl ")) {
+      cibleInclin = ligne.substring(5).toFloat();
+      vitessePct = 20; aEnvoyer = true; enRepos = false;
+      if (!coupleActif) Serial.println("Couple relâché : tape « couple » pour que le servo bouge.");
+      Serial.printf("Inclinaison demandée : %.1f° (butées %.0f° à %.0f°)\n", cibleInclin, axeInclinaison.mini, axeInclinaison.maxi);
     } else if (ligne.length()) {
-      Serial.println("Commandes : scan | id <ancien> <nouveau> | calage | couple");
+      Serial.println("Commandes : scan | id <ancien> <nouveau> | calage | couple | origine <id> | position | incl <degrés> | usine");
     }
     ligne = "";
   }
+}
+
+// ── Page de réglage des servos ──────────────────────────────────────────────
+static Axe& axeChoisi() { return vue.inclinaison ? axeInclinaison : axeRotation; }
+static float& cibleChoisie() { return vue.inclinaison ? cibleInclin : cibleRotation; }
+
+static void message(const char* m) { strlcpy(vue.message, m, sizeof vue.message); }
+
+static void ouvrirReglage() {
+  modeReglage = true;
+  etapeTest = 0;
+  vue.test = false;
+  message("Choisis le servo, puis règle son origine et ses butées.");
+}
+
+static void fermerReglage() {
+  modeReglage = false;
+  etapeTest = 0;
+  vue.test = false;
+  aEnvoyer = true;
+}
+
+static void deplacer(float delta) {
+  Axe& a = axeChoisi();
+  float& c = cibleChoisie();
+  c = constrain(c + delta, a.mini, a.maxi);
+  if (!coupleActif) reglerCouple(true);
+  vitessePct = 15; aEnvoyer = true; enRepos = false;
+  char m[64];
+  if (c <= a.mini || c >= a.maxi) snprintf(m, sizeof m, "Butée atteinte : %+.0f°. Pour aller plus loin, relâche et bouge à la main.", c);
+  else snprintf(m, sizeof m, "Cible %+.1f°", c);
+  message(m);
+}
+
+// Position mesurée du servo choisi, en degrés ; false si le servo ne répond pas
+static bool mesurer(float& deg, int32_t& pas) {
+  if (!bus.lirePosition(axeChoisi().id, pas)) return false;
+  deg = versDegres(axeChoisi(), pas);
+  return true;
+}
+
+static void actionReglage(Action act) {
+  Axe& a = axeChoisi();
+  float deg = 0; int32_t pas = 0;
+  bool mesure = mesurer(deg, pas);
+  char m[64];
+  switch (act) {
+    case Action::OngletInclinaison: vue.inclinaison = true; etapeTest = 0; message("Servo d'inclinaison."); break;
+    case Action::OngletRotation: vue.inclinaison = false; etapeTest = 0; message("Servo de rotation."); break;
+    case Action::Fermer: fermerReglage(); break;
+    case Action::Moins10: deplacer(-10); break;
+    case Action::Moins1: deplacer(-1); break;
+    case Action::Plus1: deplacer(+1); break;
+    case Action::Plus10: deplacer(+10); break;
+    case Action::Couple:
+      Serial.printf("Écran : bouton Couple, couple %s\n", coupleActif ? "actif -> relâché" : "relâché -> actif");
+      if (coupleActif) { reglerCouple(false); message("Servos relâchés : tu peux bouger la tête à la main."); }
+      else {
+        // On reprend là où se trouve le servo, sans à-coup
+        if (mesure) cibleChoisie() = constrain(deg, a.mini, a.maxi);
+        reglerCouple(true); message("Servos bloqués.");
+      }
+      break;
+    case Action::Origine:
+      if (!mesure) { message("Le servo ne répond pas."); break; }
+      if (fixerOrigine(a)) message("Origine enregistrée : la tête est à 0°.");
+      else message("Échec de l'enregistrement de l'origine.");
+      break;
+    case Action::Sens: {
+      // L'origine reste la même ; les butées sont retournées pour protéger la même zone
+      a.sens = -a.sens;
+      float mi = a.mini; a.mini = -a.maxi; a.maxi = -mi;
+      cibleChoisie() = -cibleChoisie();
+      sauverAxe(a);
+      message(a.sens > 0 ? "Sens normal." : "Sens inversé.");
+      break; }
+    case Action::ButeeBasse:
+      if (!mesure) { message("Le servo ne répond pas."); break; }
+      if (deg >= a.maxi - 2) { message("La butée basse doit rester sous la butée haute."); break; }
+      a.mini = roundf(deg); sauverAxe(a);
+      snprintf(m, sizeof m, "Butée basse : %+.0f°", a.mini); message(m);
+      break;
+    case Action::ButeeHaute:
+      if (!mesure) { message("Le servo ne répond pas."); break; }
+      if (deg <= a.mini + 2) { message("La butée haute doit rester au-dessus de la butée basse."); break; }
+      a.maxi = roundf(deg); sauverAxe(a);
+      snprintf(m, sizeof m, "Butée haute : %+.0f°", a.maxi); message(m);
+      break;
+    case Action::Tester:
+      if (etapeTest) { etapeTest = 0; message("Essai arrêté."); break; }
+      if (!coupleActif) reglerCouple(true);
+      etapeTest = 1; debutEtapeMs = 0;
+      message("Essai : butée haute, butée basse, puis origine.");
+      break;
+    case Action::Rien: break;
+  }
+}
+
+// Essai des butées : haute, basse, origine, à vitesse réduite
+static void avancerTest() {
+  if (!etapeTest) return;
+  uint32_t t = millis();
+  if (debutEtapeMs && t - debutEtapeMs < 2500) return;
+  Axe& a = axeChoisi();
+  if (etapeTest > 3) { etapeTest = 0; message("Essai terminé."); return; }
+  cibleChoisie() = etapeTest == 1 ? a.maxi : etapeTest == 2 ? a.mini : 0;
+  vitessePct = 12; aEnvoyer = true; enRepos = false;
+  debutEtapeMs = t;
+  ++etapeTest;
+}
+
+static void majVue() {
+  Axe& a = axeChoisi();
+  float deg; int32_t pas;
+  vue.present = mesurer(deg, pas);
+  if (vue.present) { vue.angle = deg; vue.pas = pas; }
+  vue.cible = cibleChoisie();
+  vue.centre = a.centre; vue.sens = a.sens; vue.mini = a.mini; vue.maxi = a.maxi;
+  vue.couple = coupleActif;
+  vue.test = etapeTest != 0;
 }
 
 // ── Programme principal ─────────────────────────────────────────────────────
@@ -283,6 +506,7 @@ void setup() {
   ecran.begin();
   ecran.dessiner(etat);
 
+  chargerAxes();
   Serial1.begin(BUS_VITESSE, SERIAL_8N1, BUS_RX_PIN, BUS_TX_PIN);
   bus.begin(Serial1, BUS_ECHO);
   bool r = bus.ping(SERVO_ID_ROTATION), i = bus.ping(SERVO_ID_INCLINAISON);
@@ -318,7 +542,8 @@ void loop() {
   }
 
   // Téléphone absent depuis trop longtemps : OSCAR baisse la tête
-  if (!etat.connecte && !enRepos && maintenant - deconnexionMs > DELAI_REPOS_MS) allerAuRepos();
+  // (sauf pendant le réglage des servos sur l'écran)
+  if (!modeReglage && !etat.connecte && !enRepos && maintenant - deconnexionMs > DELAI_REPOS_MS) allerAuRepos();
 
   if (maintenant - derniereSurveillance >= 500) { surveiller(); derniereSurveillance = maintenant; }
 
@@ -330,12 +555,24 @@ void loop() {
     notifier("y err"); wifiAnnonce = true;   // mauvais mot de passe ou réseau hors de portée
   }
 
-  long touche = ecran.toucher(etat);
-  if (touche) {
-    char s[24]; snprintf(s, sizeof s, "A %ld", touche); notifier(s);
-    if (MinuteurAffiche* m = trouverMinuteur(touche, false)) m->actif = false;
+  Appui a = ecran.lireAppui();
+  if (a.nouveau) Serial.printf("Écran : doigt posé en %ld,%ld\n", (long)a.x, (long)a.y);
+  if (a.long_) Serial.println("Écran : appui long");
+  if (modeReglage) {
+    if (a.nouveau) { Serial.printf("Écran : appui %ld,%ld -> action %d\n", (long)a.x, (long)a.y, (int)Ecran::actionA(a.x, a.y)); actionReglage(Ecran::actionA(a.x, a.y)); }
+    avancerTest();
+    if (modeReglage && maintenant - dernierDessin >= 120) { majVue(); ecran.dessinerReglage(vue); dernierDessin = maintenant; }
+  } else {
+    // Appui long sur le bandeau : page de réglage des servos
+    if (a.long_ && a.y < 44) { ouvrirReglage(); }
+    else if (a.nouveau) {
+      long touche = Ecran::minuteurA(etat, a.y);
+      if (touche) {
+        char s[24]; snprintf(s, sizeof s, "A %ld", touche); notifier(s);
+        if (MinuteurAffiche* m = trouverMinuteur(touche, false)) m->actif = false;
+      }
+    }
+    if (maintenant - dernierDessin >= 250) { ecran.dessiner(etat); dernierDessin = maintenant; }
   }
-
-  if (maintenant - dernierDessin >= 250) { ecran.dessiner(etat); dernierDessin = maintenant; }
   delay(2);
 }
