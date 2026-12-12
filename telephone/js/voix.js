@@ -14,6 +14,8 @@ export class Voix {
     this.onEcoute = () => {};        // (true | false) OSCAR attend la suite après son nom
     this.onParle = () => {};         // (true | false)
     this.onEntendu = () => {};       // (texte provisoire) pour l'affichage de contrôle
+    this.onIgnore = () => {};        // (texte) phrase entendue mais pas adressée à OSCAR
+    this.presence = () => true;      // quelqu'un est-il devant OSCAR ? (sinon on n'écoute pas : moins de bips)
     this.parle = false;
     this.attenteJusqua = 0;          // fenêtre d'écoute après le mot d'éveil
     this.actif = false;
@@ -53,31 +55,47 @@ export class Voix {
     }, 3000);
   }
 
+  // Faut-il écouter ? Chaque démarrage fait biper Android : on n'écoute que si c'est utile
+  utile() {
+    if (Date.now() < this.attenteJusqua) return true;                 // on attend une réponse
+    if (reglages.modeEcoute === "toucher") return false;              // seulement après un appui sur les yeux
+    return this.presence();                                           // quelqu'un est devant OSCAR
+  }
+
   lancerEcoute() {
     if (!this.actif || this.parle || this.suspendu || this.rec) return;
+    if (!this.utile()) { this.onEtat("veille"); return; }
     const rec = new Reconnaissance();
     rec.lang = "fr-FR";
     rec.continuous = true;
     rec.interimResults = true;
     rec.maxAlternatives = 1;
     rec.onstart = () => { this.enCours = true; this.derniereActivite = Date.now(); this.onEtat("ecoute"); };
+    rec.traites = new Set();         // résultats déjà exécutés (Android les met à jour après coup)
     rec.onresult = (e) => {
       this.derniereActivite = Date.now();
       for (let i = e.resultIndex; i < e.results.length; i++) {
         const texte = e.results[i][0].transcript.trim();
         if (!texte) continue;
         this.onEntendu(texte);
-        if (e.results[i].isFinal) { this.provisoire = ""; this.phrase(texte); }
-        else this.provisoire = texte;
+        if (rec.traites.has(i)) continue;
+        const debut = this.provisoire?.rec === rec && this.provisoire.i === i ? this.provisoire.debut : Date.now();
+        if (e.results[i].isFinal) { this.traiter(rec, i, texte, debut); continue; }
+        // Android valide souvent la phrase très tard, ou jamais : on agit après 1,2 s sans changement
+        this.provisoire = { rec, i, texte, debut };
+        clearTimeout(this.minuterieStable);
+        this.minuterieStable = setTimeout(() => {
+          const p = this.provisoire;
+          if (p && p.rec === rec && p.i === i && p.texte === texte) this.traiter(rec, i, texte, debut);
+        }, 1200);
       }
     };
     // Chrome arrête l'écoute après un silence : on traite ce qui restait en suspens, puis on relance
     rec.onend = () => {
       this.enCours = false;
       if (this.rec === rec) this.rec = null;
-      const reste = this.provisoire;
-      this.provisoire = "";
-      if (reste && !this.parle && !this.suspendu) this.phrase(reste);
+      const p = this.provisoire;
+      if (p && p.rec === rec && !rec.traites.has(p.i) && !this.parle && !this.suspendu) this.traiter(rec, p.i, p.texte, p.debut);
       if (!this.parle && !this.suspendu) this.onEtat("pause");
       setTimeout(() => this.lancerEcoute(), this.pauseErreur || 250);
       this.pauseErreur = 0;
@@ -101,18 +119,25 @@ export class Voix {
     try { rec.start(); } catch (err) { this.rec = null; this.onEtat("erreur", err.message); }
   }
 
-  phrase(texte) {
+  traiter(rec, i, texte, debut) {
+    rec.traites.add(i);
+    if (this.provisoire?.rec === rec && this.provisoire.i === i) this.provisoire = null;
+    clearTimeout(this.minuterieStable);
+    this.phrase(texte, debut);
+  }
+
+  phrase(texte, debut = Date.now()) {
     const propre = sansAccents(texte);   // même longueur que le texte d'origine (accents retirés un à un)
     const trouve = this.motif().exec(propre);
     if (trouve) {
       const suite = texte.slice(trouve.index + trouve[0].length).replace(/^[\s,.!?:;'’-]+/, "").trim();
       if (suite.length > 2) { this.ecoute(false); this.onDemande(suite); }
       else { this.attenteJusqua = Date.now() + 8000; this.ecoute(true); }
-    } else if (Date.now() < this.attenteJusqua && texte.length > 1) {
+    } else if (debut < this.attenteJusqua + 1500 && texte.length > 1) {
       this.attenteJusqua = 0;
       this.ecoute(false);
       this.onDemande(texte);
-    }
+    } else this.onIgnore(texte);
   }
 
   ecoute(oui) {

@@ -8,6 +8,7 @@ const DEFAUTS = {
   prises: "",                    // une prise Shelly par ligne : Nom ; IP ; génération ; canal
   wifiReseau: "",                // Wi-Fi de l'atelier, transmis à l'ESP32 pour joindre les Shelly
   wifiMotDePasse: "",
+  modeEcoute: "nom",
   motEveil: "oscar",
   voix: "",                      // voix de secours du téléphone (sans Gemini)
   debitVoix: 1.05,

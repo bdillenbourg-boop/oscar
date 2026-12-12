@@ -120,7 +120,11 @@ function brancher() {
     clearTimeout(minuterieMicro);
     minuterieMicro = setTimeout(() => micro(voix.rec ? "ecoute" : "pause"), 4000);
   };
+  // On n'écoute que si quelqu'un a été vu dans les 20 dernières secondes : moins de bips
+  voix.presence = () => performance.now() - tete.dernierVisage < 20000;
+  voix.onIgnore = (t) => micro("pause", `« ${t} » : pas pour moi, dis « Oscar » d'abord`);
   voix.onEtat = (etat, detail) => {
+    if (etat === "veille") return micro("pause", reglages.modeEcoute === "toucher" ? "Touche mes yeux pour parler" : "Micro en veille : personne devant moi");
     if (etat === "erreur") return micro("erreur", "Micro : " + detail);
     // Chrome relance l'écoute toutes les quelques secondes : on n'affiche la pause que si elle dure
     if (etat === "pause") return setTimeout(() => {
@@ -226,7 +230,7 @@ document.addEventListener("visibilitychange", () => { if (document.hidden) $("bo
 // Témoin du micro, à côté du statut : écoute (vert), parle (doré), pause (gris), erreur (rouge)
 let minuterieMicro, affichageMicroJusqua = 0;
 function micro(etat, texte) {
-  const libelles = { ecoute: "J'écoute", parle: "Je parle", demarrage: "Micro en démarrage…", pause: "Micro en pause", erreur: "Micro coupé" };
+  const libelles = { ecoute: reglages.modeEcoute === "toucher" ? "Je t'écoute" : "J'écoute (dis « Oscar »)", parle: "Je parle", demarrage: "Micro en démarrage…", pause: "Micro en pause", erreur: "Micro coupé" };
   $("pastilleMicro").className = "pastille " + (etat === "erreur" ? "" : etat);
   $("texteMicro").textContent = texte || libelles[etat] || "";
   affichageMicroJusqua = texte ? Date.now() + 4000 : 0;
@@ -274,7 +278,7 @@ $("coin").addEventListener("pointerdown", () => { appuiLong = setTimeout(ouvrirR
 document.addEventListener("keydown", (e) => { if (e.key === "r" && !dlg.open && $("demarrage").hidden) ouvrirReglages(); });
 
 const CHAMPS = ["cleGemini", "modeleGemini", "voixGemini", "silenceFinConversation", "prises", "wifiReseau", "wifiMotDePasse",
-  "motEveil", "voix", "debitVoix", "masqueHaut", "masqueBas", "afficherMasque",
+  "modeEcoute", "motEveil", "voix", "debitVoix", "masqueHaut", "masqueBas", "afficherMasque",
   "inverserRegard", "gainSuivi", "rotationMax", "inverserRotation", "inverserInclinaison"];
 
 function ouvrirReglages() {

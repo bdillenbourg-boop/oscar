@@ -18,7 +18,7 @@
   <span id="texteStatut">Prêt</span>
   <span id="pastilleMicro" class="pastille" title="Micro"></span>
   <span id="texteMicro">Micro</span>
-  <span class="version">v0.6</span>
+  <span class="version">v0.7</span>
 </div>
 <div id="sousTitre" aria-live="polite"></div>
 <button id="coin" aria-label="Ouvrir les réglages"></button>
@@ -28,7 +28,7 @@
 <!-- Démarrage : une action de l'utilisateur est nécessaire pour la caméra, le micro et le Bluetooth -->
 <section id="demarrage">
   <div class="carte">
-    <small>MAISON SIGNÉ · Projet O.S.C.A.R · version 0.6</small>
+    <small>MAISON SIGNÉ · Projet O.S.C.A.R · version 0.7</small>
     <h1>OSCAR</h1>
     <p>Pose le téléphone dans le berceau, en paysage, caméra à droite. OSCAR va demander l'accès à la caméra, au micro et au Bluetooth.</p>
     <label class="ligne"><input type="checkbox" id="caseSimulation"> Mode simulation, sans ESP32</label>
@@ -84,6 +84,10 @@
       <option>Kore</option><option>Aoede</option><option>Zephyr</option><option>Leda</option>
     </select></label>
     <label>Silence avant de refermer le micro (s) <input id="silenceFinConversation" type="range" min="5" max="40" step="1"></label>
+    <label>Écoute <select id="modeEcoute">
+      <option value="nom">Quand quelqu'un est devant OSCAR (dire « Oscar »)</option>
+      <option value="toucher">Seulement après un appui sur les yeux (aucun bip)</option>
+    </select></label>
     <label>Mot d'éveil <input id="motEveil" type="text"></label>
     <label>Voix d’OSCAR sans Gemini <select id="voix"></select></label>
     <label>Débit de la voix de secours <input id="debitVoix" type="range" min="0.7" max="1.5" step="0.05"></label>

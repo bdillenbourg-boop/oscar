@@ -39,6 +39,9 @@ assert.equal(atelier.minuteurs.length, 0);
 
 // Compréhension locale, sans clé ni réseau
 globalThis.window ??= {};
+// Reconnaissance vocale factice : on garde chaque instance pour lui envoyer des résultats
+const instances = [];
+window.webkitSpeechRecognition = class { constructor() { instances.push(this); } start() { this.onstart?.(); } abort() { this.onend?.(); } };
 localStorage.setItem("oscar.reglages", JSON.stringify({ prises: "Aspirateur ; 192.168.1.41 ; 2 ; 0\nLumière établi ; 192.168.1.42 ; 1 ; 0" }));
 const { Outils } = await import("../telephone/js/outils.js");
 const ordres = [], gestes = [];
@@ -83,6 +86,33 @@ for (const p of ["Oscar, mets un minuteur de 5 minutes", "oskar quelle heure est
 assert.deepEqual(recu.slice(0, 4), ["mets un minuteur de 5 minutes", "quelle heure est-il", "allume l'aspirateur", "(écoute)"]);
 assert.equal(recu.length, 5);   // la phrase suivant « Oscar » seul lui est adressée, « Pascal » ne réveille pas
 assert.equal(recu[4], "il fait beau aujourd'hui");
+
+// Android : phrase jamais validée (isFinal absent) : OSCAR agit après 1,2 s de stabilité, une seule fois
+const v2 = new Voix();
+const demandes = [];
+v2.onDemande = (t) => demandes.push(t);
+let quelquun = false;
+v2.presence = () => quelquun;
+v2.demarrer();
+assert.equal(v2.rec, undefined, "personne devant : pas d'écoute, donc pas de bip");
+quelquun = true;
+v2.lancerEcoute();
+const rec = instances.at(-1);
+const resultat = (texte, isFinal = false) => rec.onresult({ resultIndex: 0, results: [Object.assign([{ transcript: texte }], { isFinal })] });
+resultat("Oscar quelle");
+resultat("Oscar quelle heure est-il");
+await new Promise((r) => setTimeout(r, 1400));
+assert.deepEqual(demandes, ["quelle heure est-il"]);
+resultat("Oscar quelle heure est-il", true);   // validation tardive : ignorée, déjà exécutée
+rec.onend();
+assert.deepEqual(demandes, ["quelle heure est-il"]);
+// Coupure avant la stabilité : la phrase en suspens est exécutée à la fin de l'écoute
+v2.lancerEcoute();
+const rec2 = instances.at(-1);
+rec2.onresult({ resultIndex: 0, results: [Object.assign([{ transcript: "Oscar éteins tout" }], { isFinal: false })] });
+rec2.onend();
+assert.deepEqual(demandes, ["quelle heure est-il", "éteins tout"]);
+clearInterval(v2.garde);
 
 console.log("Tests téléphone : tout est conforme.");
 process.exit(0);
