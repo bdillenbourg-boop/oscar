@@ -39,6 +39,16 @@ char adresseIP[20] = "";
 volatile uint32_t derniereReponseCloudMs = 0;
 
 static SemaphoreHandle_t verrouMaison = nullptr;
+
+// Le TLS ne peut prendre que la mémoire interne (réglage du cœur ESP32) : tout le reste,
+// documents JSON et réponses, va dans la PSRAM pour ne pas la fragmenter.
+struct AllocPsram : ArduinoJson::Allocator {
+  void* allocate(size_t n) override { return heap_caps_malloc(n, MALLOC_CAP_SPIRAM); }
+  void deallocate(void* p) override { heap_caps_free(p); }
+  void* reallocate(void* p, size_t n) override { return heap_caps_realloc(p, n, MALLOC_CAP_SPIRAM); }
+  static ArduinoJson::Allocator* instance() { static AllocPsram a; return &a; }
+};
+#define DOC_PSRAM(nom) JsonDocument nom(AllocPsram::instance())
 inline void verrou() { xSemaphoreTake(verrouMaison, portMAX_DELAY); }
 inline void deverrou() { xSemaphoreGive(verrouMaison); }
 
@@ -107,8 +117,20 @@ static int httpPost(const String& url, const String& json, String& corps, int de
   http.setTimeout(delai);
   http.setConnectTimeout(delai);
   http.addHeader("Content-Type", "application/json");
+  http.useHTTP10(true);   // longueur annoncée : la réponse est réservée d'un coup (en PSRAM)
   int code = http.POST(json);
   if (code > 0) corps = http.getString();
+  else {
+    // Diagnostic sans la clé : on n'écrit que l'hôte
+    char tls[100] = "";
+    if (url.startsWith("https")) clientS.lastError(tls, sizeof tls);
+    String hote = url.substring(url.indexOf("//") + 2);
+    hote = hote.substring(0, hote.indexOf('/'));
+    Serial.printf("[http] %s : %s · TLS : %s · mémoire interne libre %u (bloc max %u)\n", hote.c_str(),
+                  HTTPClient::errorToString(code).c_str(), tls,
+                  (unsigned)heap_caps_get_free_size(MALLOC_CAP_INTERNAL),
+                  (unsigned)heap_caps_get_largest_free_block(MALLOC_CAP_INTERNAL));
+  }
   http.end();
   return code;
 }
@@ -125,7 +147,8 @@ static String urlCloud(const char* chemin) {
 static uint32_t heureUtc() { time_t t = time(nullptr); return t > 1700000000 ? (uint32_t)t : 0; }
 
 // Dernière réponse brute du cloud par identifiant (diagnostic, page /brut)
-static String brut[NB_IDS_CLOUD];
+constexpr size_t TAILLE_BRUT = 6000;
+static char* brut[NB_IDS_CLOUD];   // tampons en PSRAM, alloués à la première lecture
 
 // ── Lecture cloud ──
 static uint32_t lectureMs[NB_IDS_CLOUD];   // dernière lecture réussie de chaque identifiant
@@ -162,11 +185,13 @@ static void lireCloud() {
   uint32_t ms = millis();
   int choix[10], n = 0;
   int piece = pagePrioritaire;
-  for (int passe = 0; passe < 2 && n < 10; ++passe) {
+  // Troisième passe : on complète le lot avec les appareils bientôt dus (moins de requêtes)
+  for (int passe = 0; passe < 3 && n < 10; ++passe) {
+    if (passe == 2 && n == 0) break;
     for (int k = 0; k < NB_IDS_CLOUD && n < 10; ++k) {
       uint32_t age = lectureMs[k] ? ms - lectureMs[k] : UINT32_MAX;
       bool prioritaire = piece >= 0 && dansPiece(IDS_CLOUD[k], piece);
-      bool du = passe == 0 ? (prioritaire && age > 10000) : (age > 30000);
+      bool du = passe == 0 ? (prioritaire && age > 10000) : passe == 1 ? (age > 30000) : (age > 18000);
       bool deja = false;
       for (int j = 0; j < n; ++j) if (choix[j] == k) deja = true;
       if (du && !deja) choix[n++] = k;
@@ -179,7 +204,8 @@ static void lireCloud() {
   json += "],\"select\":[\"status\"]}";
   String corps;
   int code = httpPost(urlCloud("/v2/devices/api/get"), json, corps);
-  Serial.printf("[cloud] %d appareil(s) -> HTTP %d, %u octets\n", n, code, corps.length());
+  Serial.printf("[cloud] %d appareil(s) -> HTTP %d, %u octets · bloc interne max %u\n", n, code, corps.length(),
+                (unsigned)heap_caps_get_largest_free_block(MALLOC_CAP_INTERNAL));
 
   if (code == 401 || code == 403 || (code >= 400 && corps.indexOf("nauthorized") >= 0)) {
     etatCloud = Cloud::CLE_REFUSEE;
@@ -193,7 +219,7 @@ static void lireCloud() {
     return;
   }
   pauseMs = 2000;
-  JsonDocument d;
+  DOC_PSRAM(d);
   if (deserializeJson(d, corps)) { etatCloud = Cloud::ERREUR; return; }
   etatCloud = Cloud::OK;
   derniereReponseCloudMs = millis();
@@ -206,8 +232,8 @@ static void lireCloud() {
     lectureMs[k] = millis();
     for (JsonVariantConst dev : d.as<JsonArrayConst>()) {
       if (strcmp(dev["id"] | "", IDS_CLOUD[k])) continue;
-      String s; serializeJson(dev, s);
-      brut[k] = s.length() > 4000 ? s.substring(0, 4000) + "…" : s;
+      if (!brut[k]) brut[k] = (char*)heap_caps_malloc(TAILLE_BRUT, MALLOC_CAP_SPIRAM);
+      if (brut[k]) serializeJson(dev, brut[k], TAILLE_BRUT);
     }
   }
 }
@@ -220,7 +246,7 @@ static void lireTrv(int i) {
   String corps;
   bool ok = httpGet(String("http://") + a.ip + "/rpc/BluTrv.GetStatus?id=" + a.composant, corps);
   trvMs[i] = millis();
-  JsonDocument d;
+  DOC_PSRAM(d);
   verrou();
   if (ok && !deserializeJson(d, corps)) {
     float avant = mesures[i].consigne;
@@ -280,7 +306,7 @@ static void relireLocal(int i) {
   String corps;
   String url = String("http://") + a.ip + (a.generation == 1 ? "/status" : "/rpc/Shelly.GetStatus");
   if (!httpGet(url, corps, 3000)) return;
-  JsonDocument d;
+  DOC_PSRAM(d);
   if (deserializeJson(d, corps)) return;
   verrou();
   lireStatut(d.as<JsonObjectConst>(), mesures[i], a.type, a.composant, millis(), heureUtc());
@@ -413,16 +439,17 @@ static void enregistrer() {
 
 static void pageBrut() {
   String o;
+  o.reserve(64000);
   for (int k = 0; k < NB_IDS_CLOUD; ++k) {
     o += "=== "; o += IDS_CLOUD[k]; o += "\n";
-    o += brut[k].length() ? brut[k] : String("(pas encore lu)");
+    o += brut[k] ? brut[k] : "(pas encore lu)";
     o += "\n\n";
   }
   serveur.send(200, "text/plain; charset=utf-8", o);
 }
 
 static void pageEtat() {
-  JsonDocument d;
+  DOC_PSRAM(d);
   verrou();
   for (int i = 0; i < NB_APPAREILS; ++i) {
     const Mesure& m = mesures[i];
@@ -519,7 +546,7 @@ static void tache(void*) {
     Demande d;
     while (xQueueReceive(fileOrdres, &d, 0) == pdTRUE) { executer(d); serveur.handleClient(); }
 
-    if (millis() - dernierCloud >= 1000) { dernierCloud = millis(); lireCloud(); serveur.handleClient(); }
+    if (millis() - dernierCloud >= 1500) { dernierCloud = millis(); lireCloud(); serveur.handleClient(); }
     lireTrvs();
     vTaskDelay(pdMS_TO_TICKS(20));
   }
