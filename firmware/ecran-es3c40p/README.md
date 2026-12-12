@@ -20,3 +20,7 @@ Outils prévus : PlatformIO (ou Arduino IDE), bibliothèques LovyanGFX ou TFT_eS
 - serveur BLE recevant les consignes d'angle envoyées par le téléphone ;
 - pilotage des deux servos avec butées logicielles et limitation de vitesse ;
 - interface tactile : état de la connexion, angles, centrage, arrêt.
+
+## Version V0.1 disponible
+
+Le dossier [`oscar_esp32/`](oscar_esp32/) contient une première version du firmware de l'étape 2 : serveur BLE (protocole décrit dans [`docs/protocole.md`](../../docs/protocole.md)), pilotage des deux ST3215 avec butées et coupure thermique, écran de la face (heure, minuteurs, note), et console USB de mise en service (`scan`, `id`, `calage`, `couple`). Le brochage utilisé est celui des projets publics pour l'ES3C40P ; celui du port UART reste à confirmer dans `config.h`. Mode d'emploi : [`docs/logiciel.md`](../../docs/logiciel.md).

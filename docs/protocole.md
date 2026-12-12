@@ -1,0 +1,39 @@
+# OSCAR · protocole entre le téléphone et l’ESP32
+
+La liaison passe par le Bluetooth basse consommation. L’ESP32 se présente sous le nom **OSCAR** avec un service et deux caractéristiques :
+
+| Rôle | UUID |
+|---|---|
+| Service | `6f5c0001-6f73-4361-b200-4f5343415231` |
+| Commandes, du téléphone vers l’ESP32 (écriture) | `6f5c0002-6f73-4361-b200-4f5343415231` |
+| État, de l’ESP32 vers le téléphone (notification) | `6f5c0003-6f73-4361-b200-4f5343415231` |
+
+Chaque message est une courte ligne de texte en UTF‑8 : une lettre, puis les arguments séparés par des espaces. Une même écriture peut contenir plusieurs lignes séparées par un retour à la ligne.
+
+## Du téléphone vers l’ESP32
+
+| Commande | Exemple | Effet |
+|---|---|---|
+| `T rotation inclinaison vitesse` | `T 25.0 -12.5 60` | Cible de la tête en degrés, vitesse de 1 à 100 %. Rotation positive : OSCAR tourne vers sa gauche ; inclinaison positive : il lève la tête. L’ESP32 applique ses propres butées. |
+| `R` | `R` | Position de repos (tête baissée, mouvement lent). |
+| `X 0` ou `X 1` | `X 0` | Relâche ou remet le couple des servos. |
+| `H horodatage` | `H 1797071885` | Met l’horloge à l’heure (secondes depuis 1970, UTC). |
+| `M id restant total libellé` | `M 17 300 300 Colle à bois` | Crée ou met à jour un minuteur affiché sur l’écran de la face. |
+| `K id` | `K 17` | Retire un minuteur. |
+| `N texte` | `N Commander des vis M5` | Note épinglée sur l’écran (texte vide pour l’effacer). |
+| `D texte` | `D C'est parti pour 5 minutes.` | Dernière phrase prononcée, affichée en bas de l’écran. |
+| `E humeur` | `E content` | Humeur courante (réservé à un affichage futur). |
+| `P` | `P` | Test de liaison : l’ESP32 répond `P`. |
+
+## De l’ESP32 vers le téléphone
+
+| Message | Exemple | Sens |
+|---|---|---|
+| `S rotation inclinaison tension température couple` | `S 24.8 -12.4 12.1 34 1` | État mesuré, deux fois par seconde. |
+| `A id` | `A 17` | Minuteur arrêté d’un appui sur l’écran de la face. |
+| `! temperature` | `! temperature` | Refus de remettre le couple : servos encore trop chauds. |
+| `P` | `P` | Réponse au test de liaison. |
+
+## Sécurités côté ESP32
+
+Les butées de `config.h` s’appliquent à toute commande, quelle que soit sa provenance. Au‑delà de 65 °C sur un servo, le couple est relâché. Si le téléphone reste déconnecté plus de 15 secondes, OSCAR rejoint lentement sa position de repos.

@@ -17,3 +17,7 @@ local.properties
 # Système
 .DS_Store
 Thumbs.db
+
+# Tests sur ordinateur
+test_esp32
+*.o

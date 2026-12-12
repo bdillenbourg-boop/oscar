@@ -1,0 +1,102 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
+<meta name="theme-color" content="#000000">
+<link rel="manifest" href="manifest.webmanifest">
+<title>OSCAR</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<canvas id="visage" aria-label="Les yeux d'OSCAR"></canvas>
+<video id="camera" playsinline muted></video>
+
+<!-- Indicateurs discrets, sous le masque -->
+<div id="statut" aria-live="polite">
+  <span id="pastilleLiaison" class="pastille" title="Liaison avec l'ESP32"></span>
+  <span id="texteStatut">Prêt</span>
+</div>
+<div id="sousTitre" aria-live="polite"></div>
+<button id="coin" aria-label="Ouvrir les réglages"></button>
+
+<!-- Démarrage : une action de l'utilisateur est nécessaire pour la caméra, le micro et le Bluetooth -->
+<section id="demarrage">
+  <div class="carte">
+    <small>MAISON SIGNÉ · Projet O.S.C.A.R</small>
+    <h1>OSCAR</h1>
+    <p>Pose le téléphone dans le berceau, en paysage, caméra à droite. OSCAR va demander l'accès à la caméra, au micro et au Bluetooth.</p>
+    <label class="ligne"><input type="checkbox" id="caseSimulation"> Mode simulation, sans ESP32</label>
+    <button id="boutonDemarrer" class="principal">Réveiller OSCAR</button>
+    <p class="discret">Pour ouvrir les réglages ensuite : appui long sur le coin haut gauche de l'écran.</p>
+    <p id="erreurDemarrage" class="erreur"></p>
+  </div>
+</section>
+
+<!-- Simulation : tête virtuelle et écran de la face -->
+<section id="simulation" hidden>
+  <svg id="vueDessus" viewBox="-60 -60 120 120" aria-label="Rotation de la tête, vue de dessus">
+    <circle r="52" class="cadran"/><line y2="-52" class="repere"/>
+    <g id="teteDessus"><rect x="-30" y="-10" width="60" height="20" rx="3" class="tete"/><rect x="-24" y="-14" width="48" height="4" class="face"/></g>
+  </svg>
+  <svg id="vueCote" viewBox="-60 -60 120 120" aria-label="Inclinaison de la tête, vue de côté">
+    <path d="M -52 0 A 52 52 0 0 1 0 -52" class="cadran" fill="none"/><line x2="52" class="repere"/>
+    <g id="teteCote"><rect x="-10" y="-30" width="20" height="60" rx="3" class="tete"/><rect x="10" y="-24" width="4" height="48" class="face"/></g>
+  </svg>
+  <div id="ecranFace"></div>
+  <ol id="journal"></ol>
+</section>
+
+<!-- Réglages -->
+<dialog id="reglages">
+  <form method="dialog">
+    <header><h2>Réglages d'OSCAR</h2><button value="fermer" aria-label="Fermer">✕</button></header>
+
+    <h3>Parler à OSCAR</h3>
+    <div class="ligne"><input id="saisie" type="text" placeholder="Écrire une question ou une demande…" autocomplete="off"><button type="button" id="envoyerSaisie">Envoyer</button></div>
+    <p id="entendu" class="discret"></p>
+
+    <h3>Liaison</h3>
+    <div class="ligne boutons">
+      <button type="button" id="connecter">Connecter l'ESP32</button>
+      <button type="button" data-geste="oui">Oui</button><button type="button" data-geste="non">Non</button>
+      <button type="button" data-geste="gauche">Gauche</button><button type="button" data-geste="droite">Droite</button>
+      <button type="button" id="centrer">Centrer</button><button type="button" id="repos">Repos</button>
+      <button type="button" id="relacher">Relâcher les servos</button>
+    </div>
+    <p id="etatServos" class="discret">Servos : pas de nouvelles.</p>
+
+    <h3>Atelier</h3>
+    <ul id="listeMinuteurs" class="liste"></ul>
+    <ul id="listeNotes" class="liste"></ul>
+
+    <h3>Cerveau (Claude)</h3>
+    <label>Clé API Anthropic <input id="cleApi" type="password" autocomplete="off" placeholder="sk-ant-…"></label>
+    <label>Modèle <select id="modele">
+      <option value="claude-opus-5-5">Claude Opus 5.5 (par défaut)</option>
+      <option value="claude-sonnet-5-5">Claude Sonnet 5.5 (plus rapide)</option>
+      <option value="claude-haiku-5-5">Claude Haiku 5.5 (le plus rapide et économique)</option>
+    </select></label>
+    <label>Mot d'éveil <input id="motEveil" type="text"></label>
+    <label>Voix <select id="voix"></select></label>
+    <label>Débit de la voix <input id="debitVoix" type="range" min="0.7" max="1.5" step="0.05"></label>
+
+    <h3>Visage et masque</h3>
+    <label>Haut du masque (% de la hauteur) <input id="masqueHaut" type="range" min="40" max="95"></label>
+    <label>Bas du masque <input id="masqueBas" type="range" min="45" max="100"></label>
+    <label class="ligne"><input id="afficherMasque" type="checkbox"> Afficher la bande du masque pour le calage</label>
+    <label class="ligne"><input id="inverserRegard" type="checkbox"> Inverser le regard gauche / droite</label>
+
+    <h3>Mouvements</h3>
+    <label>Réactivité du suivi <input id="gainSuivi" type="range" min="0.3" max="2" step="0.1"></label>
+    <label>Amplitude de rotation (deg) <input id="rotationMax" type="range" min="20" max="120" step="5"></label>
+    <label class="ligne"><input id="inverserRotation" type="checkbox"> Inverser le sens de rotation</label>
+    <label class="ligne"><input id="inverserInclinaison" type="checkbox"> Inverser le sens d'inclinaison</label>
+
+    <footer><button type="button" id="reinitialiser">Réinitialiser les réglages</button><small>OSCAR V0.1 · programmation</small></footer>
+  </form>
+</dialog>
+
+<script type="module" src="js/app.js"></script>
+</body>
+</html>
