@@ -39,7 +39,15 @@ Sous Windows, le pilote USB Samsung pour Android est nécessaire pour qu'`adb de
 2. Faire un appui long dans le coin haut gauche pour ouvrir les réglages, puis toucher « Autoriser l'affichage par-dessus » et activer OSCAR dans la liste.
 3. Revenir à OSCAR : il ouvre Gemini et se pose au-dessus. Le bouton « Parler à Gemini », sous la bande, fait de même à tout moment.
 
-Une notification permanente, discrète, indique qu'OSCAR veille : c'est le service qui garde la caméra et la liaison Bluetooth actives pendant que Gemini occupe l'écran.
+Une notification permanente indique qu'OSCAR veille : c'est le service qui garde la caméra et la liaison Bluetooth actives pendant que Gemini occupe l'écran.
+
+### Fermer OSCAR
+
+- Balayer OSCAR dans les applications récentes l'arrête complètement : yeux, caméra et Bluetooth.
+- La notification « OSCAR veille sur l'atelier » propose aussi « Arrêter OSCAR » et « Réglages ».
+- Le bouton « Arrêter OSCAR », en bas des réglages, fait de même.
+
+La fenêtre des yeux ne s'affiche qu'en paysage, la position du robot. Quand on prend le téléphone en main et qu'il passe en portrait, elle disparaît et le téléphone s'utilise normalement ; elle revient dès qu'il repasse en paysage.
 
 ## Réglages
 

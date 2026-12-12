@@ -74,6 +74,7 @@ class OscarService : LifecycleService(), SavedStateRegistryOwner {
         controleur.performAttach()
         controleur.performRestore(null)
         super.onCreate()
+        paysage.value = resources.configuration.orientation == android.content.res.Configuration.ORIENTATION_LANDSCAPE
         passerAuPremierPlan()
 
         // Comportement de la tête, dix fois par seconde
@@ -121,13 +122,24 @@ class OscarService : LifecycleService(), SavedStateRegistryOwner {
 
         // Fenêtre des yeux au-dessus de Gemini, quand l'activité n'est pas à l'écran
         lifecycleScope.launch {
-            combine(Oscar.reglages.reglages, Oscar.activiteVisible) { r, visible -> Triple(r.modeGemini && !visible, r.masqueBas, r) }
+            // Seulement en paysage, la position du robot : en portrait, le téléphone tenu en main redevient normal
+            combine(Oscar.reglages.reglages, Oscar.activiteVisible, paysage) { r, visible, p -> Triple(r.modeGemini && !visible && p, r.masqueBas, r) }
                 .collect { (montrer, _, r) -> if (montrer) poserFenetre(r) else retirerFenetre() }
         }
     }
 
+    private val paysage = kotlinx.coroutines.flow.MutableStateFlow(true)
+
+    override fun onConfigurationChanged(newConfig: android.content.res.Configuration) {
+        super.onConfigurationChanged(newConfig)
+        retirerFenetre()   // la hauteur de l'écran a changé : la fenêtre sera reposée si besoin
+        paysage.value = newConfig.orientation == android.content.res.Configuration.ORIENTATION_LANDSCAPE
+        if (paysage.value && Oscar.reglages.actuels.modeGemini && !Oscar.activiteVisible.value) poserFenetre(Oscar.reglages.actuels)
+    }
+
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         super.onStartCommand(intent, flags, startId)
+        if (intent?.action == ACTION_ARRETER) { arreterTout(); return START_NOT_STICKY }
         passerAuPremierPlan()
         return START_STICKY
     }
@@ -137,14 +149,20 @@ class OscarService : LifecycleService(), SavedStateRegistryOwner {
     private fun passerAuPremierPlan() {
         val canal = "oscar"
         val nm = getSystemService(NotificationManager::class.java)
-        nm.createNotificationChannel(NotificationChannel(canal, "OSCAR actif", NotificationManager.IMPORTANCE_MIN))
+        nm.createNotificationChannel(NotificationChannel(canal, "OSCAR actif", NotificationManager.IMPORTANCE_LOW))
         val ouvrir = PendingIntent.getActivity(this, 0, Intent(this, MainActivity::class.java), PendingIntent.FLAG_IMMUTABLE)
+        val reglages = PendingIntent.getActivity(this, 1,
+            Intent(this, MainActivity::class.java).putExtra(MainActivity.EXTRA_REGLAGES, true).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
+        val arreter = PendingIntent.getService(this, 2, Intent(this, OscarService::class.java).setAction(ACTION_ARRETER), PendingIntent.FLAG_IMMUTABLE)
         val notif: Notification = NotificationCompat.Builder(this, canal)
             .setSmallIcon(R.drawable.ic_oscar)
             .setContentTitle("OSCAR veille sur l'atelier")
             .setContentText("Yeux, suivi du visage et cou actifs")
             .setOngoing(true)
             .setContentIntent(ouvrir)
+            .addAction(0, "Arrêter OSCAR", arreter)
+            .addAction(0, "Réglages", reglages)
             .build()
         var types = ServiceInfo.FOREGROUND_SERVICE_TYPE_CONNECTED_DEVICE
         if (Oscar.reglages.actuels.cameraActive && autorise(Manifest.permission.CAMERA)) types = types or ServiceInfo.FOREGROUND_SERVICE_TYPE_CAMERA
@@ -229,6 +247,19 @@ class OscarService : LifecycleService(), SavedStateRegistryOwner {
         fenetre = null
     }
 
+    /** Balayer OSCAR des applications récentes l'arrête complètement (yeux, caméra, Bluetooth). */
+    override fun onTaskRemoved(rootIntent: Intent?) {
+        arreterTout()
+        super.onTaskRemoved(rootIntent)
+    }
+
+    private fun arreterTout() {
+        Log.i(TAG, "Arrêt d'OSCAR")
+        retirerFenetre()
+        ServiceCompat.stopForeground(this, ServiceCompat.STOP_FOREGROUND_REMOVE)
+        stopSelf()
+    }
+
     private fun ouvrirReglages() {
         startActivity(Intent(this, MainActivity::class.java)
             .putExtra(MainActivity.EXTRA_REGLAGES, true)
@@ -245,6 +276,7 @@ class OscarService : LifecycleService(), SavedStateRegistryOwner {
     }
 
     companion object {
+        const val ACTION_ARRETER = "fr.maisonsigne.oscar.ARRETER"
         fun demarrer(contexte: Context) {
             ContextCompat.startForegroundService(contexte, Intent(contexte, OscarService::class.java))
         }
