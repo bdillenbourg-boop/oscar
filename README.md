@@ -36,6 +36,7 @@ L'application du téléphone part du projet open source **Orbit** de Mike Warren
 | Dossier | Contenu | État |
 | --- | --- | --- |
 | [`docs/`](docs/) | Matériel, câblage et principes de la V1 ; [logiciel V0.2](docs/logiciel.md) et [protocole BLE](docs/protocole.md) | à compléter |
+| [`android/`](android/) | Application Android native du S23 Ultra : yeux au-dessus de la bande, Gemini en dessous pour la voix, suivi du visage hors ligne, cou en Bluetooth, simulation ([docs/android.md](docs/android.md)) | V1.0, essayée sur le S23 |
 | [`telephone/`](telephone/) | Application web du S23 Ultra : yeux, suivi du visage, voix Gemini Live, prises Shelly, minuteurs et notes, mode simulation | V0.2, à essayer sur le téléphone |
 | [`firmware/ecran-es3c40p/`](firmware/ecran-es3c40p/) | Programme de la carte écran : liaison BLE, pilotage des servos, affichage, relais Wi‑Fi des Shelly ([`oscar_esp32/`](firmware/ecran-es3c40p/oscar_esp32/)) | V0.2 compilée, à essayer sur la carte |
 | [`tests/`](tests/) | Tests sur ordinateur (protocole, servos, Shelly, minuteurs) | à jour |
